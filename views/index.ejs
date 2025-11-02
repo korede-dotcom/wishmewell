@@ -11,6 +11,7 @@
 <link href="css/style.css" rel="stylesheet">
 <link rel="stylesheet" type="text/css" href="css/slick-theme.css">
 <link rel="stylesheet" type="text/css" href="css/slick.css">
+<link href="css/modern-client.css" rel="stylesheet">
 
 <link rel="shortcut icon" href="images/favicon.png" type="image/x-icon">
 <link rel="icon" href="images/favicon.png" type="image/x-icon">
@@ -428,13 +429,15 @@ line-height: 1;
             <div class="chk-field">
               <i class="fa fa-angle-down"></i>
               <select required>
-               
+
                 <% pkgs.forEach(pkg => {    %>
+                  <% if (pkg && pkg._id && pkg.category_name) { %>
                   <option value=<%=pkg._id %>>
                       <%=pkg.category_name %>
                   </option>
+                  <% } %>
               <% }); %>
-               
+
               </select>
             </div>
           </div>
@@ -545,31 +548,65 @@ line-height: 1;
 
           
 <div class="row d-flex justify-content-center">
-  <% pkgs.forEach(pkg => { %>
-    <!-- Each package as a column -->
-    <div style="display: flex;flex-wrap: wrap;justify-content: center;"  class="room-block col-lg-4 col-md-6 col-sm-12 d-flex justify-content-center">
-      <div class="inner-box wow fadeIn text-center">
-        <div class="image-box">
-          <figure class="image-2 overlay-anim">
-            <img src="<%= pkg.picture[0] %>" alt="" class="img-fluid">
-          </figure>
+  <% pkgs.forEach((pkg, index) => { %>
+    <% if (pkg && pkg.category_name && pkg._id) { %>
+    <!-- Modern Room Card -->
+    <div class="col-lg-4 col-md-6 col-sm-12 mb-4">
+      <div class="modern-room-card animate-fade-in-up stagger-<%= (index % 6) + 1 %>">
+        <!-- Image Wrapper -->
+        <div class="image-wrapper">
+          <% if (pkg.picture && pkg.picture.length > 0) { %>
+            <img src="<%= pkg.picture[0] %>" alt="<%= pkg.category_name || 'Room' %>">
+          <% } else { %>
+            <img src="images/default-room.jpg" alt="<%= pkg.category_name || 'Room' %>">
+          <% } %>
+          <div class="image-overlay"></div>
+          <% if (pkg.hasSpecialPrice) { %>
+            <div class="special-badge">
+              <i class="fa fa-star"></i> Special Offer
+            </div>
+          <% } %>
         </div>
-        <div class="content-box">
-          <%= pkg.category_name.toUpperCase() %>
-          <h6 class="title"><a href="/rooms?id=<%= pkg._id %>"><%= pkg.category_name %></a></h6>
-          <span class="price">#<%= pkg.price %> / NIGHT</span>
-        </div>
-        <div class="box-caption">
-          <a href="/rooms?id=<%= pkg._id %>" title="" class="book-btn">View</a>
-          <ul class="bx-links">
-            <li><a title=""><i class="fa fa-wifi"></i></a></li>
-            <li><a title=""><i class="fa fa-bed"></i></a></li>
-            <li><a title=""><i class="fa fa-bath"></i></a></li>
-            <li><a title=""><i class="fa fa-shower"></i></a></li>
-          </ul>
+
+        <!-- Card Content -->
+        <div class="card-content">
+          <h3 class="room-title"><%= pkg.category_name || 'Room' %></h3>
+
+          <!-- Price Section -->
+          <div class="price-wrapper">
+            <% if (pkg.hasSpecialPrice) { %>
+              <span class="original-price">₦<%= (pkg.originalPrice || 0).toLocaleString() %></span>
+              <span class="current-price">₦<%= (pkg.price || 0).toLocaleString() %></span>
+            <% } else { %>
+              <span class="current-price">₦<%= (pkg.price || 0).toLocaleString() %></span>
+            <% } %>
+          </div>
+          <p class="price-label">per night</p>
+
+          <!-- Facilities Icons -->
+          <div class="facilities">
+            <div class="facility-icon" title="WiFi">
+              <i class="fa fa-wifi"></i>
+            </div>
+            <div class="facility-icon" title="Bed">
+              <i class="fa fa-bed"></i>
+            </div>
+            <div class="facility-icon" title="Bath">
+              <i class="fa fa-bath"></i>
+            </div>
+            <div class="facility-icon" title="Shower">
+              <i class="fa fa-shower"></i>
+            </div>
+          </div>
+
+          <!-- View Button -->
+          <a href="/rooms?id=<%= pkg._id %>" class="view-btn">
+            View Details <i class="fa fa-arrow-right ml-2"></i>
+          </a>
         </div>
       </div>
     </div>
+    <% } %>
   <% }); %>
 </div>
 
@@ -970,9 +1007,11 @@ line-height: 1;
               <div class="frm-field">
                 <select name="" id="">
                   <% pkgs.forEach(pkg => {    %>
+                    <% if (pkg && pkg._id && pkg.category_name) { %>
                     <option value=<%=pkg._id %>>
                         <%=pkg.category_name %>
                     </option>
+                    <% } %>
                     <% }); %>
                 </select>
                 <i class="fa fa-angle-down"></i>
@@ -1243,8 +1282,56 @@ line-height: 1;
     }
 });
 
+// Promotion Modal Popup
+<% if (activeMarquees) { %>
+  // Check if user has seen the promotion modal in this session
+  if (!sessionStorage.getItem('promotionModalShown')) {
+    // Show modal after 2 seconds
+    setTimeout(function() {
+      $('#promotionModal').modal('show');
+      sessionStorage.setItem('promotionModalShown', 'true');
+    }, 2000);
+  }
+<% } %>
+
 </script>
 
+<!-- Promotion Modal -->
+<% if (activeMarquees) { %>
+<div class="modal fade" id="promotionModal" tabindex="-1" role="dialog" aria-labelledby="promotionModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+    <div class="modal-content" style="border-radius: 15px; overflow: hidden; border: none;">
+      <div class="modal-header" style="background: linear-gradient(135deg, #c19b76 0%, #a67c52 100%); color: white; border: none; padding: 25px;">
+        <h4 class="modal-title" id="promotionModalLabel" style="margin: 0; font-weight: 600;">
+          <i class="fa fa-bullhorn"></i> Special Promotion!
+        </h4>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close" style="opacity: 1; font-size: 2rem;">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <div class="modal-body" style="padding: 40px; text-align: center;">
+        <div style="font-size: 1.3rem; color: #333; line-height: 1.8; margin-bottom: 20px;">
+          <%= activeMarquees.text %>
+        </div>
+        <div style="font-size: 0.9rem; color: #666; margin-top: 20px;">
+          <i class="fa fa-clock"></i> Valid from
+          <%= new Date(activeMarquees.startTime).toLocaleDateString('en-GB') %>
+          to
+          <%= new Date(activeMarquees.endTime).toLocaleDateString('en-GB') %>
+        </div>
+      </div>
+      <div class="modal-footer" style="border: none; padding: 20px 40px; justify-content: center;">
+        <a href="#rooms" class="btn btn-lg" style="background: linear-gradient(135deg, #c19b76 0%, #a67c52 100%); color: white; border: none; padding: 12px 40px; border-radius: 8px; font-weight: 600;" data-dismiss="modal">
+          <i class="fa fa-bed"></i> View Rooms
+        </a>
+        <button type="button" class="btn btn-lg btn-secondary" data-dismiss="modal" style="padding: 12px 40px; border-radius: 8px;">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+<% } %>
 
 </body>
 

@@ -26,10 +26,30 @@ const RoomNumber = sequelize.define('roomnumber', {
   status:{
     type:DataTypes.BOOLEAN,
     defaultValue:false
+  },
+  is_retained: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+  },
+  retained_by: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  retained_from: {
+    type: DataTypes.DATE,
+    allowNull: true,
+  },
+  retained_to: {
+    type: DataTypes.DATE,
+    allowNull: true,
+  },
+  retention_reason: {
+    type: DataTypes.TEXT,
+    allowNull: true,
   }
 
 
- 
+
 });
 
 

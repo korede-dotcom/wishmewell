@@ -1,19 +1,303 @@
-<%- include('partial/header', { title: 'Wishmewell Apartment', email: email, roleName: roleName }) %>
+<%- include('partial/header', { title: 'Edit Room Category - Wishmewell Apartment', email: email, roleName: roleName }) %>
 <%- include('partial/sidebar', { name: name }) %>
+<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+<style>
+    .modern-card {
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 2px 20px rgba(0, 0, 0, 0.08);
+        padding: 25px;
+        margin-bottom: 20px;
+    }
+
+    .card-header-custom {
+        border-bottom: 3px solid #c19b76;
+        padding-bottom: 15px;
+        margin-bottom: 25px;
+    }
+
+    .card-header-custom h5 {
+        color: #2c3e50;
+        font-weight: 600;
+        margin: 0;
+    }
+
+    .form-group label {
+        font-weight: 600;
+        color: #495057;
+        margin-bottom: 8px;
+    }
+
+    .form-control, .form-control:focus {
+        border-radius: 8px;
+        border: 2px solid #e9ecef;
+        padding: 12px 15px;
+        transition: all 0.3s ease;
+    }
+
+    .form-control:focus {
+        border-color: #c19b76;
+        box-shadow: 0 0 0 0.2rem rgba(193, 155, 118, 0.25);
+    }
+
+    /* Image Gallery Styles */
+    .image-gallery {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 15px;
+        margin-top: 20px;
+    }
+
+    .image-item {
+        position: relative;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        aspect-ratio: 1;
+    }
+
+    .image-item:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+    }
+
+    .image-item img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .image-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    .image-item:hover .image-overlay {
+        opacity: 1;
+    }
+
+    .image-overlay button {
+        padding: 10px 15px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.3s ease;
+    }
+
+    .btn-view {
+        background: #c19b76;
+        color: white;
+    }
+
+    .btn-delete {
+        background: #dc3545;
+        color: white;
+    }
+
+    .btn-view:hover {
+        background: #a67c52;
+    }
+
+    .btn-delete:hover {
+        background: #c82333;
+    }
+
+    .upload-area {
+        border: 3px dashed #c19b76;
+        border-radius: 12px;
+        padding: 40px;
+        text-align: center;
+        background: #f8f9fa;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .upload-area:hover {
+        background: #e9ecef;
+        border-color: #a67c52;
+    }
+
+    .upload-area.dragover {
+        background: #fff9e6;
+        border-color: #a67c52;
+    }
+
+    .upload-icon {
+        font-size: 48px;
+        color: #c19b76;
+        margin-bottom: 15px;
+    }
+
+    .preview-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 10px;
+        margin-top: 20px;
+    }
+
+    .preview-item {
+        position: relative;
+        border-radius: 8px;
+        overflow: hidden;
+        aspect-ratio: 1;
+    }
+
+    .preview-item img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .preview-remove {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        background: #dc3545;
+        color: white;
+        border: none;
+        border-radius: 50%;
+        width: 30px;
+        height: 30px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .upload-progress {
+        margin-top: 15px;
+        display: none;
+    }
+
+    .progress {
+        height: 25px;
+        border-radius: 8px;
+    }
+
+    .btn-save {
+        background: linear-gradient(135deg, #c19b76 0%, #a67c52 100%);
+        border: none;
+        color: white;
+        padding: 12px 40px;
+        border-radius: 8px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+    }
+
+    .btn-save:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(193, 155, 118, 0.4);
+    }
+
+    .section-divider {
+        border-top: 2px solid #e9ecef;
+        margin: 30px 0;
+    }
+</style>
+
 <div class="page-wrapper">
     <div class="content container-fluid">
         <div class="page-header">
             <div class="row align-items-center">
                 <div class="col">
-                    <h3 class="page-title mt-5">Edit Room Category: <%= categories.dataValues.category_name %></h3>
-                    <a href="/portal/room-category">Go back</a>
+                    <div class="mt-5">
+                        <h4 class="card-title float-left mt-2">
+                            <i class="fas fa-edit" style="color: #c19b76;"></i> Edit Room Category
+                        </h4>
+                        <a href="/portal/room-category" class="btn btn-secondary float-right">
+                            <i class="fas fa-arrow-left"></i> Back to Categories
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
+        <!-- Image Gallery Section -->
         <div class="row">
             <div class="col-lg-12">
-                <form id="roomCategoryForm" enctype="multipart/form-data">
-                    <div class="row formtype">
+                <div class="modern-card">
+                    <div class="card-header-custom">
+                        <h5><i class="fas fa-images"></i> Room Images</h5>
+                    </div>
+
+                    <!-- Current Images -->
+                    <div class="image-gallery" id="currentImages">
+                        <% if (categories.dataValues.picture && categories.dataValues.picture.length > 0) { %>
+                            <% categories.dataValues.picture.forEach((img, index) => { %>
+                                <div class="image-item" data-image-url="<%= img %>">
+                                    <img src="<%= img %>" alt="Room Image <%= index + 1 %>">
+                                    <div class="image-overlay">
+                                        <button type="button" class="btn-view" onclick="viewImage('<%= img %>')">
+                                            <i class="fas fa-eye"></i> View
+                                        </button>
+                                        <button type="button" class="btn-delete" onclick="deleteImage('<%= img %>', this)">
+                                            <i class="fas fa-trash"></i> Delete
+                                        </button>
+                                    </div>
+                                </div>
+                            <% }) %>
+                        <% } else { %>
+                            <div class="col-12 text-center text-muted">
+                                <i class="fas fa-image fa-3x mb-3"></i>
+                                <p>No images uploaded yet</p>
+                            </div>
+                        <% } %>
+                    </div>
+
+                    <div class="section-divider"></div>
+
+                    <!-- Upload New Images -->
+                    <div class="upload-area" id="uploadArea">
+                        <div class="upload-icon">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                        </div>
+                        <h5>Drag & Drop Images Here</h5>
+                        <p class="text-muted">or click to browse</p>
+                        <input type="file" id="imageInput" accept="image/*" multiple style="display: none;">
+                        <button type="button" class="btn btn-primary mt-3" onclick="document.getElementById('imageInput').click()">
+                            <i class="fas fa-plus"></i> Select Images
+                        </button>
+                    </div>
+
+                    <!-- Upload Progress -->
+                    <div class="upload-progress" id="uploadProgress">
+                        <p class="mb-2"><strong>Uploading images...</strong></p>
+                        <div class="progress">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated"
+                                 role="progressbar"
+                                 style="width: 0%; background-color: #c19b76;"
+                                 id="progressBar">0%</div>
+                        </div>
+                    </div>
+
+                    <!-- Preview New Images -->
+                    <div class="preview-container" id="previewContainer"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Category Details Form -->
+        <div class="row">
+            <div class="col-lg-12">
+                <div class="modern-card">
+                    <div class="card-header-custom">
+                        <h5><i class="fas fa-info-circle"></i> Category Details</h5>
+                    </div>
+
+                <form id="roomCategoryForm">
+                    <div class="row">
                         <!-- Category Name -->
                         <div class="col-md-4">
                             <div class="form-group">
@@ -132,16 +416,41 @@
                         </div> -->
 
                         <!-- Message -->
-                        <div class="col-md-4">
+                        <div class="col-md-12">
                             <div class="form-group">
-                                <label>Message</label>
-                                <textarea name="description" class="form-control" rows="5" id="text"><%= categories.dataValues.description %></textarea>
+                                <label><i class="fas fa-comment-alt"></i> Description</label>
+                                <textarea name="description" class="form-control" rows="5" id="text" placeholder="Enter room category description"><%= categories.dataValues.description %></textarea>
                             </div>
                         </div>
                     </div>
-                    <button type="submit" class="btn btn-primary buttonedit ml-2">Save</button>
-                    <button type="button" class="btn btn-primary buttonedit">Cancel</button>
+
+                    <div class="text-right mt-4">
+                        <a href="/portal/room-category" class="btn btn-secondary mr-2">
+                            <i class="fas fa-times"></i> Cancel
+                        </a>
+                        <button type="submit" class="btn btn-save" id="saveBtn">
+                            <i class="fas fa-save"></i> Save Changes
+                        </button>
+                    </div>
                 </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Image View Modal -->
+<div class="modal fade" id="imageViewModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header" style="background: linear-gradient(135deg, #c19b76 0%, #a67c52 100%); color: white;">
+                <h5 class="modal-title"><i class="fas fa-image"></i> Image Preview</h5>
+                <button type="button" class="close text-white" data-dismiss="modal">
+                    <span>&times;</span>
+                </button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="modalImage" src="" style="max-width: 100%; border-radius: 8px;">
             </div>
         </div>
     </div>
@@ -158,8 +467,152 @@
 <script src="assets/js/script.js"></script>
 
 <script>
+// Global variables
+let newImagesToUpload = [];
+let deletedImages = [];
+const categoryId = new URLSearchParams(window.location.search).get('id');
+
+// Image compression function
+async function compressImage(file, maxWidth = 1920, maxHeight = 1080, quality = 0.85) {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                let width = img.width;
+                let height = img.height;
+
+                // Calculate new dimensions
+                if (width > height) {
+                    if (width > maxWidth) {
+                        height *= maxWidth / width;
+                        width = maxWidth;
+                    }
+                } else {
+                    if (height > maxHeight) {
+                        width *= maxHeight / height;
+                        height = maxHeight;
+                    }
+                }
+
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, width, height);
+
+                canvas.toBlob((blob) => {
+                    resolve(new File([blob], file.name, {
+                        type: 'image/jpeg',
+                        lastModified: Date.now()
+                    }));
+                }, 'image/jpeg', quality);
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+// View image in modal
+function viewImage(url) {
+    document.getElementById('modalImage').src = url;
+    $('#imageViewModal').modal('show');
+}
+
+// Delete image
+function deleteImage(url, button) {
+    if (confirm('Are you sure you want to delete this image?')) {
+        deletedImages.push(url);
+        button.closest('.image-item').remove();
+
+        Toastify({
+            text: "Image marked for deletion. Save changes to confirm.",
+            duration: 3000,
+            gravity: "top",
+            position: "right",
+            style: { background: "#FFA500" }
+        }).showToast();
+    }
+}
+
+// Handle file selection
+document.getElementById('imageInput').addEventListener('change', async function(e) {
+    const files = Array.from(e.target.files);
+    const previewContainer = document.getElementById('previewContainer');
+
+    for (const file of files) {
+        // Compress image
+        const compressedFile = await compressImage(file);
+        newImagesToUpload.push(compressedFile);
+
+        // Create preview
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const previewItem = document.createElement('div');
+            previewItem.className = 'preview-item';
+            previewItem.innerHTML = `
+                <img src="${e.target.result}" alt="Preview">
+                <button type="button" class="preview-remove" onclick="removePreview(this, ${newImagesToUpload.length - 1})">
+                    <i class="fas fa-times"></i>
+                </button>
+            `;
+            previewContainer.appendChild(previewItem);
+        };
+        reader.readAsDataURL(compressedFile);
+    }
+
+    Toastify({
+        text: `${files.length} image(s) ready to upload`,
+        duration: 3000,
+        gravity: "top",
+        position: "right",
+        style: { background: "#28a745" }
+    }).showToast();
+});
+
+// Remove preview
+function removePreview(button, index) {
+    newImagesToUpload.splice(index, 1);
+    button.closest('.preview-item').remove();
+}
+
+// Drag and drop
+const uploadArea = document.getElementById('uploadArea');
+uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadArea.classList.add('dragover');
+});
+
+uploadArea.addEventListener('dragleave', () => {
+    uploadArea.classList.remove('dragover');
+});
+
+uploadArea.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+
+    const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+    const input = document.getElementById('imageInput');
+    const dt = new DataTransfer();
+    files.forEach(f => dt.items.add(f));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+});
+
+uploadArea.addEventListener('click', (e) => {
+    if (e.target === uploadArea || e.target.closest('.upload-icon, h5, p')) {
+        document.getElementById('imageInput').click();
+    }
+});
+
+// Form submission
 document.getElementById('roomCategoryForm').addEventListener('submit', async function(event) {
-    event.preventDefault(); // Prevent form from submitting
+    event.preventDefault();
+
+    const saveBtn = document.getElementById('saveBtn');
+    saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Saving...';
+    saveBtn.disabled = true;
 
     const form = event.target;
     const formData = new FormData(form);
@@ -175,40 +628,62 @@ document.getElementById('roomCategoryForm').addEventListener('submit', async fun
         num_beds: '<%= categories.dataValues.num_beds %>',
         number_of_guests: '<%= categories.dataValues.number_of_guests %>',
         cancellations_fee: '<%= categories.dataValues.cancellations_fee %>',
-        price: parseFloat('<%= categories.dataValues.price %>'), // Ensure price is stored as a number
+        price: parseFloat('<%= categories.dataValues.price %>'),
         description: '<%= categories.dataValues.description %>'
     };
 
-    // Iterate through FormData and compare with original values
+    // Check for modified fields
     formData.forEach((value, key) => {
-        // Convert price to a number when it's a string
         if (key === "price") {
-            value = parseFloat(value); // Convert the price to a number
+            value = parseFloat(value);
         }
-
-        // Only add the field to modifiedFields if it's different from the original and not empty
         if (value !== originalValues[key] && value !== "" && value !== null) {
             modifiedFields[key] = value;
         }
     });
 
-    // Handle file inputs only if new files are uploaded
-    // const picturesInput = document.getElementById('picture');
-    // const pictures = picturesInput.files; // Get the file list directly
-    // if (pictures.length > 0) {
-    //     // Add pictures[] field only if new files are selected
-    //     modifiedFields.pictures = [];
-    //     for (let i = 0; i < pictures.length; i++) {
-    //         modifiedFields.pictures.push(pictures[i]);
-    //     }
-    // }
+    try {
+        // Upload new images to Cloudinary
+        if (newImagesToUpload.length > 0) {
+            const progressBar = document.getElementById('progressBar');
+            const uploadProgress = document.getElementById('uploadProgress');
+            uploadProgress.style.display = 'block';
 
-    // If any fields are modified, send the request
-    if (Object.keys(modifiedFields).length > 0) {
-        try {
-            const response = await fetch(`/portal/edit-room-category?id=${new URLSearchParams(window.location.search).get('id')}`, {
+            const uploadedUrls = [];
+            for (let i = 0; i < newImagesToUpload.length; i++) {
+                const file = newImagesToUpload[i];
+                const imageData = new FormData();
+                imageData.append('file', file);
+                imageData.append('upload_preset', 'bada_preset');
+                imageData.append('folder', 'wishmewell/rooms');
+
+                const cloudinaryResponse = await fetch('https://api.cloudinary.com/v1_1/bada/image/upload', {
+                    method: 'POST',
+                    body: imageData
+                });
+
+                const cloudinaryData = await cloudinaryResponse.json();
+                uploadedUrls.push(cloudinaryData.secure_url);
+
+                const progress = ((i + 1) / newImagesToUpload.length) * 100;
+                progressBar.style.width = progress + '%';
+                progressBar.textContent = Math.round(progress) + '%';
+            }
+
+            modifiedFields.newImages = uploadedUrls;
+            uploadProgress.style.display = 'none';
+        }
+
+        // Add deleted images
+        if (deletedImages.length > 0) {
+            modifiedFields.deletedImages = deletedImages;
+        }
+
+        // Send update request
+        if (Object.keys(modifiedFields).length > 0) {
+            const response = await fetch(`/portal/edit-room-category?id=${categoryId}`, {
                 method: 'POST',
-                body: JSON.stringify(modifiedFields), // Send only modified fields
+                body: JSON.stringify(modifiedFields),
                 headers: {
                     'Content-Type': 'application/json'
                 }
@@ -216,20 +691,42 @@ document.getElementById('roomCategoryForm').addEventListener('submit', async fun
 
             const result = await response.json();
             if (response.ok) {
-                alert('Category updated successfully!');
+                Toastify({
+                    text: "Category updated successfully!",
+                    duration: 3000,
+                    gravity: "top",
+                    position: "right",
+                    style: { background: "#28a745" }
+                }).showToast();
+
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1500);
             } else {
-                alert('Error updating category: ' + result.message);
+                throw new Error(result.message || 'Update failed');
             }
-        } catch (error) {
-            alert('Failed to update category: ' + error.message);
+        } else {
+            Toastify({
+                text: "No changes detected",
+                duration: 3000,
+                gravity: "top",
+                position: "right",
+                style: { background: "#FFA500" }
+                }).showToast();
         }
-    } else {
-        alert('No changes detected.');
+    } catch (error) {
+        Toastify({
+            text: "Error: " + error.message,
+            duration: 3000,
+            gravity: "top",
+            position: "right",
+            style: { background: "#dc3545" }
+        }).showToast();
+    } finally {
+        saveBtn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
+        saveBtn.disabled = false;
     }
 });
-
-
-
 </script>
 
 </body>

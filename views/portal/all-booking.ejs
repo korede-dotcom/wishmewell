@@ -169,6 +169,11 @@
 															<div class="actions"> <a href="#" class="btn btn-sm bg-warning mr-2"><%= element.status %></a> </div>
 														</td>
 													<% } %>
+													<% if (element.status === 'part-payment') { %>
+														<td>
+															<div class="actions"> <a href="#" class="btn btn-sm mr-2" style="background-color: #8B4513; color: white;"><%= element.status %></a> </div>
+														</td>
+													<% } %>
 
 													<td><%= new Date(element.createdAt).toLocaleString()	%></td>
 													<td><%= element.checked_in	%></td>

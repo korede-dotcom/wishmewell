@@ -91,12 +91,24 @@ const HotelBooking = sequelize.define('hotelbooking', {
         defaultValue:"card",
     },
     status: {
-        type: DataTypes.ENUM("pending", "confirmed", "cancelled", "completed","success", "initiated"),
+        type: DataTypes.ENUM("pending", "confirmed", "cancelled", "completed","success", "initiated", "part-payment"),
         defaultValue:"initiated",
     },
     reference_id: {
         type: DataTypes.STRING,
         allowNull: false
+    },
+    is_part_payment: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+    },
+    amount_paid: {
+        type: DataTypes.DOUBLE,
+        defaultValue: 0.0,
+    },
+    balance: {
+        type: DataTypes.DOUBLE,
+        defaultValue: 0.0,
     },
     created_at:{
         type: DataTypes.DATE,

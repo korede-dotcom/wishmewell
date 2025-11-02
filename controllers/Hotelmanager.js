@@ -117,7 +117,7 @@ const showRoom = asynchandler(async (req,res) => {
 const clientHotelRoom = asynchandler(async (req,res) => {
     const pkgs = await hotelConfigRepository.roomCategorys()
     const currentTime = moment().format('YYYY-MM-DD HH:mm:ss'); // Ensure correct format
-    
+
     const activeMarquees = await Marque.findOne({
       where: {
         startTime: {
@@ -128,16 +128,60 @@ const clientHotelRoom = asynchandler(async (req,res) => {
         }
       }
     });
-    
+
     console.log("🚀 ~ clientHotelRoom ~ activeMarquees:", activeMarquees);
-    
+
+    // Get active pricing configurations
+    const PricingConfig = require('../models/PricingConfig');
+    const activePricingConfigs = await PricingConfig.findAll({
+      where: {
+        is_active: true,
+        start_date: {
+          [Op.lte]: new Date()
+        },
+        end_date: {
+          [Op.gte]: new Date()
+        }
+      }
+    });
+
+    // Apply special pricing to packages if available
+    const pkgsWithPricing = pkgs.map(pkg => {
+      // Skip if pkg is null or undefined
+      if (!pkg) return null;
+
+      // Get the base data (handle both Sequelize instances and plain objects)
+      const baseData = pkg.dataValues || pkg;
+
+      const specialPricing = activePricingConfigs.find(config => {
+        const configCategoryId = config.dataValues ? config.dataValues.category_id : config.category_id;
+        return configCategoryId === baseData._id;
+      });
+
+      if (specialPricing) {
+        const pricingData = specialPricing.dataValues || specialPricing;
+        return {
+          ...baseData,
+          originalPrice: baseData.price,
+          price: parseFloat(pricingData.special_price),
+          hasSpecialPrice: true,
+          pricingEndDate: pricingData.end_date
+        };
+      }
+
+      // Return consistent plain object structure
+      return {
+        ...baseData,
+        hasSpecialPrice: false
+      };
+    }).filter(pkg => pkg !== null); // Remove any null entries
 
 
 // console.log("🚀 ~ clientHotelRoom ~ activeMarquees:", activeMarquees);
 
-    
+
    return res.render('index', {
-        pkgs: pkgs,
+        pkgs: pkgsWithPricing,
         activeMarquees:activeMarquees
       });
 })
@@ -237,7 +281,7 @@ const clientRoomAvailable = asynchandler(async (req, res) => {
     const currentTime = new Date();
 
     // Fetch marquees where the current time is between start and end times
-    
+
     const activeMarquees = await Marque.findOne({
       where: {
         startTime: {
@@ -249,15 +293,68 @@ const clientRoomAvailable = asynchandler(async (req, res) => {
       }
     });
 
+    // Get active pricing configurations
+    const PricingConfig = require('../models/PricingConfig');
+    const activePricingConfigs = await PricingConfig.findAll({
+      where: {
+        is_active: true,
+        start_date: {
+          [Op.lte]: new Date()
+        },
+        end_date: {
+          [Op.gte]: new Date()
+        }
+      }
+    });
 
-    return res.render('room-details', { totalRooms: totalRooms,name:"ddd",selectedRoomNumber:selectedRoomNumber,start:start,end:end,activeMarquees:activeMarquees });
+    // Apply special pricing to the room if available
+    let roomWithPricing = selectedRoomNumber;
+    if (selectedRoomNumber && selectedRoomNumber.Room) {
+      const specialPricing = activePricingConfigs.find(config => {
+        const configCategoryId = config.dataValues ? config.dataValues.category_id : config.category_id;
+        return configCategoryId === parseInt(id);
+      });
+
+      const roomData = selectedRoomNumber.Room.dataValues || selectedRoomNumber.Room;
+
+      if (specialPricing) {
+        const pricingData = specialPricing.dataValues || specialPricing;
+        roomWithPricing = {
+          ...selectedRoomNumber.dataValues,
+          roomcategory: {
+            ...roomData,
+            originalPrice: roomData.price,
+            price: parseFloat(pricingData.special_price),
+            hasSpecialPrice: true,
+            pricingEndDate: pricingData.end_date
+          }
+        };
+      } else {
+        roomWithPricing = {
+          ...selectedRoomNumber.dataValues,
+          roomcategory: {
+            ...roomData,
+            hasSpecialPrice: false
+          }
+        };
+      }
+    }
+
+    return res.render('room-details', {
+      totalRooms: totalRooms,
+      name:"ddd",
+      selectedRoomNumber:roomWithPricing,
+      start:start,
+      end:end,
+      activeMarquees:activeMarquees
+    });
 });
 
 const clientRoom = asynchandler(async (req, res) => {
     const currentTime = new Date();
 
     // Fetch marquees where the current time is between start and end times
-    
+
     const activeMarquees = await Marque.findOne({
       where: {
         startTime: {
@@ -269,21 +366,103 @@ const clientRoom = asynchandler(async (req, res) => {
       }
     });
 
+    // Get active pricing configurations
+    const PricingConfig = require('../models/PricingConfig');
+    const activePricingConfigs = await PricingConfig.findAll({
+      where: {
+        is_active: true,
+        start_date: {
+          [Op.lte]: new Date()
+        },
+        end_date: {
+          [Op.gte]: new Date()
+        }
+      }
+    });
+
+    console.log("🚀 ~ clientRoom ~ activePricingConfigs:", activePricingConfigs.length);
+
     if (req.query.id) {
         const { id } = req.query;
         const category = await Room.findOne({where:{_id:id}});
         const count = await RoomNumber.count({where:{category_id:id}});
 
-    return res.render('room-details-one', { category: category.dataValues,count,activeMarquees:activeMarquees}); 
+        // Check if this category has special pricing
+        const specialPricing = activePricingConfigs.find(config => {
+          const configCategoryId = config.dataValues ? config.dataValues.category_id : config.category_id;
+          return configCategoryId === parseInt(id);
+        });
+
+        console.log("🚀 ~ clientRoom ~ category_id:", id);
+        console.log("🚀 ~ clientRoom ~ specialPricing:", specialPricing ? (specialPricing.dataValues || specialPricing) : null);
+
+        let categoryData = category.dataValues || category;
+
+        if (specialPricing) {
+          const pricingData = specialPricing.dataValues || specialPricing;
+          categoryData = {
+            ...categoryData,
+            originalPrice: categoryData.price,
+            price: parseFloat(pricingData.special_price),
+            hasSpecialPrice: true,
+            pricingEndDate: pricingData.end_date
+          };
+        } else {
+          categoryData = {
+            ...categoryData,
+            hasSpecialPrice: false
+          };
+        }
+
+        console.log("🚀 ~ clientRoom ~ categoryData:", categoryData);
+
+        return res.render('room-details-one', {
+          category: categoryData,
+          count,
+          activeMarquees:activeMarquees
+        });
     }
 
-    const category = await Room.findAll({});
+    const categories = await Room.findAll({});
 
-    return res.render('rooms', { categories: category,activeMarquees:activeMarquees});
+    // Apply special pricing to all categories
+    const categoriesWithPricing = categories.map(cat => {
+      if (!cat) return null;
+
+      const baseData = cat.dataValues || cat;
+      const specialPricing = activePricingConfigs.find(config => {
+        const configCategoryId = config.dataValues ? config.dataValues.category_id : config.category_id;
+        return configCategoryId === baseData._id;
+      });
+
+      if (specialPricing) {
+        const pricingData = specialPricing.dataValues || specialPricing;
+        console.log("🚀 ~ Found special pricing for category:", baseData._id, "Price:", pricingData.special_price);
+        return {
+          ...baseData,
+          originalPrice: baseData.price,
+          price: parseFloat(pricingData.special_price),
+          hasSpecialPrice: true,
+          pricingEndDate: pricingData.end_date
+        };
+      }
+
+      return {
+        ...baseData,
+        hasSpecialPrice: false
+      };
+    }).filter(cat => cat !== null);
+
+    console.log("🚀 ~ clientRoom ~ categoriesWithPricing:", categoriesWithPricing.map(c => ({id: c._id, hasSpecial: c.hasSpecialPrice, price: c.price})));
+
+    return res.render('rooms', {
+      categories: categoriesWithPricing,
+      activeMarquees:activeMarquees
+    });
 
     // Room.belongsTo(RoomNumber,{foreignKey:'_id',targetKey:"category_id" });
 
-   
+
 });
 const clientTerms = asynchandler(async (req, res) => {
     
@@ -339,7 +518,9 @@ const GetAvailability = asynchandler(async (req, res) => {
     const bookedRooms = await HotelBooking.count({
         where: {
             category_id,
-            status:"success",
+            status: {
+                [Op.in]: ["success", "part-payment"]
+            },
             [Op.or]: [
                 {
                     start: {
@@ -378,13 +559,15 @@ const GetAvailability = asynchandler(async (req, res) => {
     const availableRooms = totalRooms - bookedRooms;
 
     // Fetch details of available rooms that are not booked in the given date range
+    // Also exclude retained rooms for the given date range
     const availableRoomDetails = await RoomNumber.findAll({
         where: {
             category_id,
             _id: {
                 [Op.notIn]: Sequelize.literal(`(
-                    SELECT "room_id" FROM "hotelbookings" 
-                    WHERE "category_id" = ${category_id} 
+                    SELECT "room_id" FROM "hotelbookings"
+                    WHERE "category_id" = ${category_id}
+                    AND "status" IN ('success', 'part-payment')
                     AND (
                         "start" BETWEEN TO_TIMESTAMP('${startDate} 12:00:00+01', 'YYYY-MM-DD HH24:MI:SS')
                         AND TO_TIMESTAMP('${endDate} 12:00:00+01', 'YYYY-MM-DD HH24:MI:SS')
@@ -394,7 +577,22 @@ const GetAvailability = asynchandler(async (req, res) => {
                         AND "end" >= TO_TIMESTAMP('${endDate} 12:00:00+01', 'YYYY-MM-DD HH24:MI:SS')
                     )
                 )`)
-            }
+            },
+            [Op.or]: [
+                { is_retained: false },
+                { is_retained: null },
+                {
+                    [Op.and]: [
+                        { is_retained: true },
+                        {
+                            [Op.or]: [
+                                { retained_to: { [Op.lt]: Sequelize.literal(`TO_TIMESTAMP('${startDate} 12:00:00+01', 'YYYY-MM-DD HH24:MI:SS')`) } },
+                                { retained_from: { [Op.gt]: Sequelize.literal(`TO_TIMESTAMP('${endDate} 12:00:00+01', 'YYYY-MM-DD HH24:MI:SS')`) } }
+                            ]
+                        }
+                    ]
+                }
+            ]
         }
     });
 

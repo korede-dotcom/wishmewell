@@ -286,13 +286,28 @@ button:hover {
                 </div>
 				<div class="col-md-6 mb-3">
 					<label class="form-label">Payment Type</label>
-					<select name="paymentmode" id="" class="form-select">
+					<select name="paymentmode" id="paymentmode" class="form-select">
 						<% modes.forEach(element => { %>
 							<option value="<%= element.mode %>"><%= element.mode %></option>
 						<% }) %>
 					</select>
 				</div>
-				
+
+				<div class="col-md-12 mb-3">
+					<div class="form-check">
+						<input class="form-check-input" type="checkbox" id="isPartPayment" name="is_part_payment">
+						<label class="form-check-label" for="isPartPayment">
+							<strong>Part Payment (Minimum 50% required)</strong>
+						</label>
+					</div>
+				</div>
+
+				<div class="col-md-6 mb-3" id="partPaymentAmountDiv" style="display: none;">
+					<label class="form-label">Amount to Pay Now <span class="text-danger">*</span></label>
+					<input name="amount_paid" id="amount_paid" class="form-control bg-white" type="number" step="0.01" placeholder="Enter amount">
+					<small class="form-text text-muted" id="minimumPaymentText"></small>
+				</div>
+
 			<!-- <button id="submit_button" type="submit" class="theme-btn btn-style-one w-100" data-loading-text="Please wait..." >Submit</button> -->
         </form>
 		
@@ -380,6 +395,75 @@ button:hover {
     
     setDefaultDates(); // Initialize default dates
 
+    // Handle part payment checkbox
+    const isPartPaymentCheckbox = document.getElementById('isPartPayment');
+    const partPaymentAmountDiv = document.getElementById('partPaymentAmountDiv');
+    const amountPaidInput = document.getElementById('amount_paid');
+    const minimumPaymentText = document.getElementById('minimumPaymentText');
+    const paymentModeSelect = document.getElementById('paymentmode');
+
+    // Calculate total amount based on dates
+    function calculateTotalAmount() {
+        const checkIn = new Date(document.getElementById('checkIn').value);
+        const checkOut = new Date(document.getElementById('checkOut').value);
+        const pricePerNight = parseFloat(price);
+
+        if (checkIn && checkOut && checkOut > checkIn) {
+            const nights = Math.ceil((checkOut - checkIn) / (1000 * 60 * 60 * 24));
+            return nights * pricePerNight;
+        }
+        return 0;
+    }
+
+    // Update minimum payment text
+    function updateMinimumPayment() {
+        const totalAmount = calculateTotalAmount();
+        const minimumPayment = totalAmount * 0.5;
+        minimumPaymentText.textContent = `Minimum payment (50%): ₦${minimumPayment.toLocaleString()}`;
+        amountPaidInput.setAttribute('min', minimumPayment);
+        amountPaidInput.setAttribute('max', totalAmount);
+    }
+
+    // Show/hide part payment amount field
+    isPartPaymentCheckbox.addEventListener('change', function() {
+        if (this.checked) {
+            // Only allow part payment for Cash mode
+            if (paymentModeSelect.value !== 'Cash') {
+                showToast('Part payment is only available for Cash payment mode', 'red');
+                this.checked = false;
+                return;
+            }
+            partPaymentAmountDiv.style.display = 'block';
+            updateMinimumPayment();
+            amountPaidInput.required = true;
+        } else {
+            partPaymentAmountDiv.style.display = 'none';
+            amountPaidInput.required = false;
+        }
+    });
+
+    // Update minimum payment when dates change
+    document.getElementById('checkIn').addEventListener('change', function() {
+        if (isPartPaymentCheckbox.checked) {
+            updateMinimumPayment();
+        }
+    });
+
+    document.getElementById('checkOut').addEventListener('change', function() {
+        if (isPartPaymentCheckbox.checked) {
+            updateMinimumPayment();
+        }
+    });
+
+    // Disable part payment for non-cash modes
+    paymentModeSelect.addEventListener('change', function() {
+        if (this.value !== 'Cash' && isPartPaymentCheckbox.checked) {
+            isPartPaymentCheckbox.checked = false;
+            partPaymentAmountDiv.style.display = 'none';
+            amountPaidInput.required = false;
+        }
+    });
+
     // Handle form submission
     document.getElementById('submit_button').addEventListener('click', async (event) => {
         event.preventDefault(); // Prevent default form submission
@@ -428,6 +512,27 @@ button:hover {
             return;
         }
 
+        // Validate part payment if checked
+        const isPartPayment = isPartPaymentCheckbox.checked;
+        const amountPaid = parseFloat(amountPaidInput.value) || 0;
+
+        if (isPartPayment) {
+            const totalAmount = calculateTotalAmount();
+            const minimumPayment = totalAmount * 0.5;
+
+            if (amountPaid < minimumPayment) {
+                showToast(`Part payment must be at least ₦${minimumPayment.toLocaleString()} (50% of total)`, "red");
+                resetLoader(loader, submitButton);
+                return;
+            }
+
+            if (amountPaid > totalAmount) {
+                showToast("Payment amount cannot exceed total amount", "red");
+                resetLoader(loader, submitButton);
+                return;
+            }
+        }
+
         // Prepare payload for backend
         const id = url.searchParams.get('id');
         const cateName = url.searchParams.get('cat_id');
@@ -444,6 +549,8 @@ button:hover {
             room_name: room_name,
             room_number: room_number,
             category_name: cateName,
+            is_part_payment: isPartPayment,
+            amount_paid: isPartPayment ? (amountPaid * 100) : null
         };
 
         if (paymentMode === "Generate-Bank-Transfer" && (!guestPhone || !guestEmail)) {

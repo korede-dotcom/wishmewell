@@ -8,6 +8,8 @@ const RoomNumber = require("../models/RoomNumbers");
 const {Sequelize,Op} = require('sequelize');
 const SendEmail = require("../utils/sendEmail");
 const checkAuthCookie = require("../middleware/checkAuthCookie");
+const PartPayment = require("../models/PartPayment");
+const pricingConfigRepo = require("../repos/PricingConfig-repo");
 // const todoControl = require("../controllers/Todo")
 // const allowedUser = require("../middleware/Authorization")
 // const {todoListValidationRules} = require("../middleware/validator")
@@ -131,21 +133,25 @@ console.log(bookedRooms);
     if (!findCategory) {
        res.status(400).json({message: 'Invalid category ID provided to initialize payment request ' + category_id,status:false});
     }
-   
-    
+
+
     // Convert the start and end strings to Date objects
     const startDate = parseDate(start);
     const endDate = parseDate(end);
-    
+
     // Calculate the difference in time (milliseconds)
     const timeDifference = endDate - startDate;
-    
+
     // Convert the time difference from milliseconds to days
     const daysDifference = timeDifference / (1000 * 60 * 60 * 24);
     console.log("🚀 ~ routes.post ~ daysDifference:", daysDifference)
 
+    // Get pricing (check for special pricing first)
+    const pricingInfo = await pricingConfigRepo.getPriceForCategory(category_id, startDate);
+    const pricePerNight = pricingInfo.price;
+
     // Calculate the total cost
-    const totalCost = daysDifference * findCategory.price;
+    const totalCost = daysDifference * pricePerNight;
     console.log("🚀 ~ routes.post ~ totalCost:", totalCost)
 
     // Create a reference for the transaction
@@ -153,27 +159,68 @@ console.log(bookedRooms);
     if (req.body.mode === "Cash") {
       console.log("🚀 ~ routes.post ~ req.user:", req.user)
 
-      const saveData =  await HotelBooking.create({
-        ...req.body,start:start,end:end,guest_count:findCategory.number_of_guests,
-              night:daysDifference,
-              amount:totalCost * 100,
-              reference_id: generateRandomString(8),
-              booked_from:'reception',
-              booked_by:req.user.name,    
-              status:"success",
-              payment_mode:'cash',
-              checked_in_by:req.user.name,
-              checked_in:true,
+      const isPartPayment = req.body.is_part_payment === 'true' || req.body.is_part_payment === true;
+      const amountPaid = isPartPayment ? parseFloat(req.body.amount_paid || 0) : totalCost * 100;
+      const minimumPayment = (totalCost * 100) * 0.5; // 50% minimum
 
+      // Validate part payment amount
+      if (isPartPayment && amountPaid < minimumPayment) {
+        return res.status(400).json({
+          status: false,
+          message: `Part payment must be at least 50% of total amount. Minimum: ₦${(minimumPayment / 100).toFixed(2)}`,
+        });
+      }
+
+      const balance = isPartPayment ? (totalCost * 100) - amountPaid : 0;
+      const bookingStatus = isPartPayment ? "part-payment" : "success";
+      const referenceId = generateRandomString(8);
+
+      const saveData =  await HotelBooking.create({
+        ...req.body,
+        start:start,
+        end:end,
+        guest_count:findCategory.number_of_guests,
+        night:daysDifference,
+        amount:totalCost * 100,
+        amount_paid: amountPaid,
+        balance: balance,
+        is_part_payment: isPartPayment,
+        reference_id: referenceId,
+        booked_from:'reception',
+        booked_by:req.user.name,
+        status: bookingStatus,
+        payment_mode:'cash',
+        checked_in_by:req.user.name,
+        checked_in:true,
       });
+
+      // Create part payment record if applicable
+      if (isPartPayment) {
+        await PartPayment.create({
+          booking_id: saveData.id,
+          reference_id: referenceId,
+          total_amount: totalCost * 100,
+          amount_paid: amountPaid,
+          balance: balance,
+          guest_name: req.body.guest_name,
+          guest_email: req.body.guest_email,
+          guest_phone: req.body.guest_phone,
+          room_name: req.body.room_name,
+          room_number: req.body.room_number,
+          category_name: req.body.category_name,
+          start_date: start,
+          end_date: end,
+          payment_status: 'partial'
+        });
+      }
 
       const startDate = new Date(start);
       const currentDate = new Date();
-      
+
       // Reset time components of the dates for accurate comparison.
       startDate.setHours(0, 0, 0, 0);
       currentDate.setHours(0, 0, 0, 0);
-      
+
       // Check if start date is the current date
       console.log("🚀 ~ routes.post ~ startDate.getTime() === currentDate.getTime():", startDate.getTime() === currentDate.getTime())
       if (startDate.getTime() === currentDate.getTime()) {
@@ -184,15 +231,20 @@ console.log(bookedRooms);
           );
           console.log("🚀 ~ routes.post ~ isUpdated:", isUpdated)
       }
-     
+
       res.status(200).json({
         status: true,
-        message: 'Room has been booked with cash ',
-        // data: response.data.data,
+        message: isPartPayment ? 'Room has been booked with part payment (cash)' : 'Room has been booked with cash',
+        data: {
+          booking: saveData,
+          isPartPayment: isPartPayment,
+          amountPaid: amountPaid / 100,
+          balance: balance / 100
+        }
       });
 
       // Save the transaction reference to your database
-   
+
 
 
     console.log("🚀 ~ routes.post ~ saveData:", saveData)
@@ -308,21 +360,26 @@ const formattedDate = momentDate.set({hour: 1, minute: 0, second: 0}).format('YY
     if (!findCategory) {
        res.status(400).json({message: 'Invalid category ID provided to initialize payment request ' + category_id,status:false});
     }
-   
-    
+
+
     // Convert the start and end strings to Date objects
     const startDate = parseDate(start);
     const endDate = parseDate(end);
-    
+
     // Calculate the difference in time (milliseconds)
     const timeDifference = endDate - startDate;
-    
+
     // Convert the time difference from milliseconds to days
     const daysDifference = timeDifference / (1000 * 60 * 60 * 24);
     console.log("🚀 ~ routes.post ~ daysDifference:", daysDifference)
 
+    // Get pricing (check for special pricing first)
+    const pricingInfo = await pricingConfigRepo.getPriceForCategory(category_id, startDate);
+    const pricePerNight = pricingInfo.price;
+    console.log("🚀 ~ routes.post ~ pricePerNight:", pricePerNight, "isSpecial:", pricingInfo.isSpecialPrice)
+
     // Calculate the total cost
-    const totalCost = daysDifference * findCategory.price;
+    const totalCost = daysDifference * pricePerNight;
     console.log("🚀 ~ routes.post ~ totalCost:", totalCost)
 
     // Create a reference for the transaction

@@ -96,9 +96,15 @@ body {
                                 <h3>
                                     <%=element.category_name%>
                                 </h3>
-                                <h6>
-                                    <%=element.price%>
-                                </h6>
+                                <% if (element.hasSpecialPrice) { %>
+                                	<div style="display: flex; align-items: center; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                                		<h6 style="text-decoration: line-through; color: #999; margin: 0;">₦<%=(element.originalPrice || 0).toLocaleString()%></h6>
+                                		<h5 style="color: #c19b76; font-weight: bold; margin: 0;">₦<%=(element.price || 0).toLocaleString()%></h5>
+                                		<span style="background-color: #FFA500; color: white; padding: 3px 8px; border-radius: 5px; font-size: 0.7em;">SPECIAL</span>
+                                	</div>
+                                <% } else { %>
+                                	<h6>₦<%=(element.price || 0).toLocaleString()%></h6>
+                                <% } %>
                             </div>
 							<div class="room-number">Room Count : <%=element.roomcount %></div>
                         </a>

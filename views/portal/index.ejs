@@ -1,263 +1,331 @@
 ﻿
 		<%- include('partial/header', { title: 'Wishmewell Apartment',email:email,roleName:roleName }) %>
 		<%- include('partial/sidebar', { name: name}) %>
-		
-		<div class="page-wrapper">
+
+<style>
+	.modern-dashboard {
+		background: #f8f9fa;
+		min-height: 100vh;
+	}
+
+	.dashboard-header {
+		background: linear-gradient(135deg, #c19b76 0%, #a67c52 100%);
+		color: white;
+		padding: 30px;
+		border-radius: 15px;
+		margin-bottom: 30px;
+		box-shadow: 0 4px 15px rgba(193, 155, 118, 0.3);
+	}
+
+	.dashboard-header h2 {
+		margin: 0;
+		font-weight: 700;
+		font-size: 2rem;
+	}
+
+	.dashboard-header p {
+		margin: 5px 0 0 0;
+		opacity: 0.9;
+		font-size: 1rem;
+	}
+
+	.stat-card {
+		background: white;
+		border-radius: 12px;
+		padding: 25px;
+		margin-bottom: 25px;
+		box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+		transition: all 0.3s ease;
+		border: none;
+		position: relative;
+		overflow: hidden;
+	}
+
+	.stat-card::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 4px;
+		height: 100%;
+		background: linear-gradient(180deg, #c19b76 0%, #a67c52 100%);
+	}
+
+	.stat-card:hover {
+		transform: translateY(-5px);
+		box-shadow: 0 5px 20px rgba(0,0,0,0.15);
+	}
+
+	.stat-card .icon-wrapper {
+		width: 60px;
+		height: 60px;
+		border-radius: 12px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 24px;
+		margin-bottom: 15px;
+	}
+
+	.stat-card.primary .icon-wrapper {
+		background: linear-gradient(135deg, #c19b76 0%, #a67c52 100%);
+		color: white;
+	}
+
+	.stat-card.success .icon-wrapper {
+		background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+		color: white;
+	}
+
+	.stat-card.info .icon-wrapper {
+		background: linear-gradient(135deg, #17a2b8 0%, #138496 100%);
+		color: white;
+	}
+
+	.stat-card.warning .icon-wrapper {
+		background: linear-gradient(135deg, #ffc107 0%, #ff9800 100%);
+		color: white;
+	}
+
+	.stat-card.danger .icon-wrapper {
+		background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
+		color: white;
+	}
+
+	.stat-card h3 {
+		font-size: 2rem;
+		font-weight: 700;
+		margin: 10px 0;
+		color: #2c3e50;
+	}
+
+	.stat-card p {
+		color: #6c757d;
+		margin: 0;
+		font-size: 0.95rem;
+		font-weight: 500;
+	}
+
+	.stat-card .trend {
+		font-size: 0.85rem;
+		margin-top: 8px;
+	}
+
+	.stat-card .trend.up {
+		color: #28a745;
+	}
+
+	.stat-card .trend.down {
+		color: #dc3545;
+	}
+
+	.chart-card {
+		background: white;
+		border-radius: 12px;
+		padding: 25px;
+		margin-bottom: 25px;
+		box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+		border: none;
+	}
+
+	.chart-card .card-header {
+		background: transparent;
+		border: none;
+		padding: 0 0 20px 0;
+	}
+
+	.chart-card .card-title {
+		font-size: 1.3rem;
+		font-weight: 600;
+		color: #2c3e50;
+		margin: 0;
+	}
+
+	.section-title {
+		font-size: 1.5rem;
+		font-weight: 600;
+		color: #2c3e50;
+		margin: 30px 0 20px 0;
+		padding-left: 15px;
+		border-left: 4px solid #c19b76;
+	}
+</style>
+
+		<div class="page-wrapper modern-dashboard">
 			<div class="content container-fluid">
-				<div class="page-header">
-					<div class="row">
-						<div class="col-sm-12 mt-5">
-							<h3 class="page-title mt-3"><%= name %></h3>
-							<ul class="breadcrumb">
-								<li class="breadcrumb-item active">Dashboard</li>
-							</ul>
-						</div>
-					</div>
+				<div class="dashboard-header">
+					<h2><i class="fas fa-chart-line"></i> Welcome back, <%= name %>!</h2>
+					<p><i class="far fa-calendar-alt"></i> <%= new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) %></p>
 				</div>
+				<!-- Quick Stats Section -->
+				<h5 class="section-title"><i class="fas fa-tachometer-alt"></i> Quick Stats</h5>
 				<div class="row">
 					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
 					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%= (data.todayBooking / 100 || 0).toLocaleString('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0, maximumFractionDigits: 0 }) %>
-
-										</h3>
-										<h6 class="text-muted">Today Total Booking Amount</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted fas fa-money-check">
-										
-									</span> </div>
-								</div>
+						<div class="stat-card primary">
+							<div class="icon-wrapper">
+								<i class="fas fa-money-check-alt"></i>
 							</div>
+							<h3><%= (data.todayBooking / 100 || 0).toLocaleString('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0, maximumFractionDigits: 0 }) %></h3>
+							<p>Today's Booking Amount</p>
+						</div>
+					</div>
+					<% } %>
+
+					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
+					<div class="col-xl-3 col-sm-6 col-12">
+						<div class="stat-card success">
+							<div class="icon-wrapper">
+								<i class="fas fa-globe"></i>
+							</div>
+							<h3><%= (data.totalAmountForWebOnline.totalAmount / 100 || 0).toLocaleString('en-NG',{ style: 'currency', currency: 'NGN', minimumFractionDigits: 0, maximumFractionDigits: 0 }) %></h3>
+							<p>Online Booking Amount</p>
 						</div>
 					</div>
 					<% } %>
 					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
 					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%= (data.totalAmountForWebOnline.totalAmount / 100 || 0).toLocaleString('en-NG',{ style: 'currency', currency: 'NGN', minimumFractionDigits: 0, maximumFractionDigits: 0 }) %>
-
-											
-
-										</h3>
-										<h6 class="text-muted">Today Total Booking Online</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewbox="0 0 24 24" fill="none" stroke="#c19b76" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-globe">
-										<circle cx="12" cy="12" r="10"></circle>
-										<line x1="2" y1="12" x2="22" y2="12"></line>
-										<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
-										</path>
-										</svg></span> </div>
-								</div>
+						<div class="stat-card info">
+							<div class="icon-wrapper">
+								<i class="fas fa-chart-bar"></i>
 							</div>
+							<h3><%=data.totalAmountForWebOnline.bookingCount %></h3>
+							<p>Online Booking Count</p>
 						</div>
 					</div>
 					<% } %>
 					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
 					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%=data.totalAmountForWebOnline.bookingCount %>
-										</h3>
-										<h6 class="text-muted">Today Booking Online Count</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewbox="0 0 24 24" fill="none" stroke="#c19b76" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-globe">
-										<circle cx="12" cy="12" r="10"></circle>
-										<line x1="2" y1="12" x2="22" y2="12"></line>
-										<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
-										</path>
-										</svg></span> </div>
-								</div>
+						<div class="stat-card warning">
+							<div class="icon-wrapper">
+								<i class="fas fa-cash-register"></i>
 							</div>
+							<h3><%= (data.totalAmountForReception.totalAmount / 100 || 0).toLocaleString('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0, maximumFractionDigits: 0 }) %></h3>
+							<p>Reception Booking Amount</p>
 						</div>
 					</div>
 					<% } %>
-					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
-					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%= (data.totalAmountForReception.totalAmount / 100 || 0).toLocaleString('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0, maximumFractionDigits: 0 }) %>
 
-								
+					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
+					<div class="col-xl-3 col-sm-6 col-12">
+						<div class="stat-card primary">
+							<div class="icon-wrapper">
+								<i class="fas fa-clipboard-list"></i>
+							</div>
+							<h3><%=data.totalAmountForReception.bookingCount %></h3>
+							<p>Reception Booking Count</p>
+						</div>
+					</div>
+					<% } %>
 
+					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
+					<div class="col-xl-3 col-sm-6 col-12">
+						<div class="stat-card success">
+							<div class="icon-wrapper">
+								<i class="fas fa-door-open"></i>
+							</div>
+							<h3><%= data.availableroomCount %></h3>
+							<p>Available Rooms</p>
+						</div>
+					</div>
+					<% } %>
 
-										</h3>
-										<h6 class="text-muted">Today receptionist Booking Amount</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewbox="0 0 24 24" fill="none" stroke="#c19b76" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-user-plus">
-									<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-									<circle cx="8.5" cy="7" r="4"></circle>
-									<line x1="20" y1="8" x2="20" y2="14"></line>
-									<line x1="23" y1="11" x2="17" y2="11"></line>
-									</svg></span> </div>
-								</div>
-							</div>
-						</div>
-					</div>
-					<% } %>
 					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
 					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%=data.totalAmountForReception.bookingCount %>
-											
-										</h3>
-										<h6 class="text-muted">Today receptionist Booking Count</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted "><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewbox="0 0 24 24" fill="none" stroke="#c19b76" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-user-plus">
-									<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-									<circle cx="8.5" cy="7" r="4"></circle>
-									<line x1="20" y1="8" x2="20" y2="14"></line>
-									<line x1="23" y1="11" x2="17" y2="11"></line>
-									</svg></span> </div>
-								</div>
+						<div class="stat-card info">
+							<div class="icon-wrapper">
+								<i class="fas fa-door-closed"></i>
 							</div>
+							<h3><%= data.roomCount %></h3>
+							<p>Total Room Count</p>
 						</div>
 					</div>
 					<% } %>
-					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
-					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%= data.availableroomCount %>
-										</h3>
-										<h6 class="text-muted">Available Rooms</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <p class="opacity-7 text-muted fas fa-door-open"></p> </div>
-								</div>
-							</div>
-						</div>
-					</div>
-					<% } %>
-					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "hotel receptionist") { %>
-					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%= data.roomCount %>
-										</h3>
-										<h6 class="text-muted">Total Room Count</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted  fas fa-key"></span> </div>
-								</div>
-							</div>
-						</div>
-					</div>
-					<% } %>
+
 					<% if (roleName === 'ceo' || roleName === "hotelmanager") { %>
 					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%= data.totalStaff %>
-										</h3>
-										<h6 class="text-muted">Total Staff</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted fas fa-user"></span> </div>
-								</div>
+						<div class="stat-card warning">
+							<div class="icon-wrapper">
+								<i class="fas fa-users"></i>
 							</div>
+							<h3><%= data.totalStaff %></h3>
+							<p>Total Staff</p>
 						</div>
 					</div>
 					<% } %>
+
 					<% if (roleName === 'ceo' || roleName === "hotelmanager") { %>
 					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%= data.customerCount %>
-										</h3>
-										<h6 class="text-muted">Total Customers</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted far fa-address-card"></span> </div>
-								</div>
+						<div class="stat-card primary">
+							<div class="icon-wrapper">
+								<i class="fas fa-user-friends"></i>
 							</div>
+							<h3><%= data.customerCount %></h3>
+							<p>Total Customers</p>
 						</div>
 					</div>
 					<% } %>
+
 					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "bar manager") { %>
 					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
-							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											₦<%= (data.todayBarSummary || 0).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) %>
-
-
-
-										</h3>
-										<h6 class="text-muted">Total Bar Amount Today</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted fa-solid fa-wine-bottle"></span> </div>
-								</div>
+						<div class="stat-card danger">
+							<div class="icon-wrapper">
+								<i class="fas fa-wine-bottle"></i>
 							</div>
+							<h3>₦<%= (data.todayBarSummary || 0).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) %></h3>
+							<p>Bar Amount Today</p>
 						</div>
 					</div>
 					<% } %>
+
 					<% if (roleName === 'ceo' || roleName === "hotelmanager" || roleName === "bar manager") { %>
 					<div class="col-xl-3 col-sm-6 col-12">
-						<div class="card board1 fill">
+						<div class="stat-card success">
+							<div class="icon-wrapper">
+								<i class="fas fa-cocktail"></i>
+							</div>
+							<h3><%= data.totalDrink %></h3>
+							<p>Total Drinks Count</p>
+						</div>
+					</div>
+					<% } %>
+				</div>
+				<!-- Charts Section -->
+				<% if (roleName === 'ceo' || roleName === "hotelmanager") { %>
+				<h5 class="section-title"><i class="fas fa-chart-area"></i> Analytics & Reports</h5>
+				<div class="row">
+					<div class="col-md-12 col-lg-6">
+						<div class="chart-card">
+							<div class="card-header">
+								<h4 class="card-title"><i class="fas fa-calendar-day"></i> Booking Total Amount Per Day</h4>
+							</div>
 							<div class="card-body">
-								<div class="dash-widget-header">
-									<div>
-										<h3 class="card_widget_header">
-											<%= data.totalDrink %>
-										</h3>
-										<h6 class="text-muted">Total Drinks Count</h6> </div>
-									<div class="ml-auto mt-md-3 mt-lg-0"> <span class="opacity-7 text-muted fa-solid fa-wine-bottle"></span> </div>
-								</div>
+								<div id="chart-1"></div>
+							</div>
+						</div>
+					</div>
+					<div class="col-md-12 col-lg-6">
+						<div class="chart-card">
+							<div class="card-header">
+								<h4 class="card-title"><i class="fas fa-calendar-alt"></i> Booking Count Per Month</h4>
+							</div>
+							<div class="card-body">
+								<div id="chart"></div>
+							</div>
+						</div>
+					</div>
+					<div class="col-md-12 col-lg-12">
+						<div class="chart-card">
+							<div class="card-header">
+								<h4 class="card-title"><i class="fas fa-money-bill-wave"></i> Booking Total Amount Per Month</h4>
+							</div>
+							<div class="card-body">
+								<div id="chart2"></div>
 							</div>
 						</div>
 					</div>
 				</div>
 				<% } %>
-				<% if (roleName === 'ceo' || roleName === "hotelmanager") { %>
-				<div class="row">
-						<div class="col-md-12 col-lg-6">
-								<div class="card card-chart">
-									<div class="card-header">
-										<h4 class="card-title">Booking Total Amount Per Day</h4> </div>
-									<div class="card-body">
-										<div id="chart-1"></div>
-								</div>
-							</div>
-						</div>
-						<div class="col-md-12 col-lg-6">
-							<div class="card card-chart">
-								<div class="card-header">
-									<h4 class="card-title">Booking Count Per Month</h4> </div>
-								<div class="card-body">
-									<div id="chart"></div>
-								</div>
-							</div>
-						</div>
-						<div class="col-md-12 col-lg-12">
-							<div class="card card-chart">
-								<div class="card-header">
-									<h4 class="card-title">Booking Total Amount Per Month</h4> </div>
-								<div class="card-body">
-									<div id="chart2"></div>
-								</div>
-							</div>
-						</div>
-						
-					</div>
-					<% } %>
 					<% if (roleName === 'ceo' || roleName === "hotelmanager") { %>
 					<div class="row">
 						<div class="col-md-12 d-flex">

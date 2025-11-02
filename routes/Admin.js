@@ -21,6 +21,10 @@ const SendEmail = require("../utils/sendEmail");
 const ResetPassword = require("../models/ResetPassword");
 const Marque = require("../models/Marque");
 const { Parser } = require('json2csv');
+const PartPaymentController = require("../controllers/PartPayment");
+const PricingConfigController = require("../controllers/PricingConfig");
+const PartPayment = require("../models/PartPayment");
+const PricingConfig = require("../models/PricingConfig");
 
 const fs = require('fs');
 
@@ -217,23 +221,40 @@ routes.get("/room-category",checkAuthCookie,async (req,res) => {
             });
       })
 routes.post("/edit-room-category",checkAuthCookie,async (req,res) => {
-      // if(req.query.type === "delete" && req.query.id) {
-      //       const catego = await RoomRepo.deletecategory(req.query.id)
-      //       console.log("🚀 ~ routes.get ~ catego:", catego)
-      //       const categories = await RoomRepo.roomCategorys()
-      //           return  res.render('roomcategory', {
-      //               name: req.user.name ,
-      //               email: req.user.email ,
-      //               roleName:req.user.roleName,
-      //               categories:categories
-      //             });
-      
-      // }
-      const categories = await RoomRepo.editcategory(req.query.id,req.body)
-           if (categories.length > 0) {
-            return res.json({status:true,message:"success"})
-           }
-           return res.json({status:fslse,message:"error while editing category"})
+      try {
+        const categoryId = req.query.id;
+        const updateData = { ...req.body };
+
+        // Get current category to access existing pictures
+        const currentCategory = await RoomRepo.categoryById(categoryId);
+        let currentPictures = currentCategory.dataValues.picture || [];
+
+        // Handle deleted images
+        if (updateData.deletedImages && Array.isArray(updateData.deletedImages)) {
+          currentPictures = currentPictures.filter(img => !updateData.deletedImages.includes(img));
+          delete updateData.deletedImages;
+        }
+
+        // Handle new images
+        if (updateData.newImages && Array.isArray(updateData.newImages)) {
+          currentPictures = [...currentPictures, ...updateData.newImages];
+          delete updateData.newImages;
+        }
+
+        // Update pictures array
+        updateData.picture = currentPictures;
+
+        // Update category
+        const categories = await RoomRepo.editcategory(categoryId, updateData);
+
+        if (categories.length > 0) {
+          return res.json({status: true, message: "Category updated successfully"});
+        }
+        return res.json({status: false, message: "Error while editing category"});
+      } catch (error) {
+        console.error("Error updating category:", error);
+        return res.status(500).json({status: false, message: error.message});
+      }
       })
 routes.get("/edit-room-category",checkAuthCookie,async (req,res) => {
       // if(req.query.type === "delete" && req.query.id) {
@@ -514,6 +535,14 @@ routes.get("/all-booking",checkAuthCookie,async (req, res) => {
 
 routes.get("/all-bookings-calendar",checkAuthCookie,async (req, res, next) => {
       const hotelbookings = await HotelBooking.findAll({order: [['createdAt', 'DESC']]})
+
+      // Fetch retained rooms
+      const retainedRooms = await RoomNumber.findAll({
+        where: {
+          is_retained: true
+        }
+      });
+
       // const sanitizedBookings = hotelbookings.map(booking => ({
       //       id: booking.id,
       //       start: booking.start,
@@ -521,13 +550,14 @@ routes.get("/all-bookings-calendar",checkAuthCookie,async (req, res, next) => {
       //       guest_name: booking.guest_name,
       // }));
       // console.log("🚀 ~ sanitizedBookings ~ sanitizedBookings:", sanitizedBookings)
-          
+
       // const categories = await RoomRepo.roomCategorys()
       res.render('calendar', {
             name: req.user.name ,
             email: req.user.email ,
             roleName:req.user.roleName,
-            bookings : JSON.stringify(hotelbookings).replace(/'/g, "\\'")
+            bookings : JSON.stringify(hotelbookings).replace(/'/g, "\\'"),
+            retainedRooms : JSON.stringify(retainedRooms).replace(/'/g, "\\'")
           })
 })
 
@@ -597,30 +627,79 @@ routes.get('/bookings-csv', async (req, res) => {
   });
 routes.get("/add-booking",checkAuthCookie,async (req, res) => {
 
+      // Get active pricing configurations
+      const activePricingConfigs = await PricingConfig.findAll({
+        where: {
+          is_active: true,
+          start_date: { [Op.lte]: new Date() },
+          end_date: { [Op.gte]: new Date() }
+        }
+      });
+
       if(req.query.id && req.query.cat_id){
             const bookings = await HotelBooking.findAll({order: [['id', 'DESC']]})
             const categories = await RoomRepo.roomNumber(req.query.id)
             const getModes = await PaymentMode.findAll({where:{status:true}})
-            return res.render('add-booking-category', { 
+
+            // Check if this category has special pricing
+            const specialPricing = activePricingConfigs.find(config => {
+              const configCategoryId = config.dataValues ? config.dataValues.category_id : config.category_id;
+              return configCategoryId === parseInt(req.query.id);
+            });
+
+            let amount = req.query.price;
+            if (specialPricing) {
+              const pricingData = specialPricing.dataValues || specialPricing;
+              amount = parseFloat(pricingData.special_price);
+            }
+
+            return res.render('add-booking-category', {
                   name: req.user.name ,
                   email: req.user.email ,
                   roleName:req.user.roleName,
                   categories:categories,
                   category_name:req.query.cat_id,
-                  amount:req.query.price,
+                  amount:amount,
                   modes:getModes
-                  
+
             })
       }
 
       const bookings = await HotelBooking.findAll({order: [['id', 'DESC']]})
       const categories = await RoomRepo.roomCategorys()
-//      const categories = await 
+
+      // Apply special pricing to categories
+      const categoriesWithPricing = categories.map(cat => {
+        if (!cat) return null;
+
+        const baseData = cat.dataValues || cat;
+        const specialPricing = activePricingConfigs.find(config => {
+          const configCategoryId = config.dataValues ? config.dataValues.category_id : config.category_id;
+          return configCategoryId === baseData._id;
+        });
+
+        if (specialPricing) {
+          const pricingData = specialPricing.dataValues || specialPricing;
+          return {
+            ...baseData,
+            originalPrice: baseData.price,
+            price: parseFloat(pricingData.special_price),
+            hasSpecialPrice: true,
+            pricingEndDate: pricingData.end_date
+          };
+        }
+
+        return {
+          ...baseData,
+          hasSpecialPrice: false
+        };
+      }).filter(cat => cat !== null);
+
       res.render('add-booking', {
             name: req.user.name ,
             email: req.user.email ,
             roleName:req.user.roleName,
-            categories:categories
+            categories:categoriesWithPricing
           })
 })
 routes.post("/check-booking",checkAuthCookie,async (req, res) => {
@@ -1272,7 +1351,86 @@ routes.get("/profile",checkAuthCookie,expressAsyncHandler(async (req,res) => {
             _id: req.user._id
       })
 }))
-    
+
+// Part Payment Routes
+routes.get("/part-payments", checkAuthCookie, PartPaymentController.renderPartPaymentsPage);
+routes.get("/part-payments/api", checkAuthCookie, PartPaymentController.getAllPartPayments);
+routes.get("/complete-payment", checkAuthCookie, PartPaymentController.renderCompletePaymentPage);
+routes.post("/complete-payment/:id", checkAuthCookie, PartPaymentController.completePartPayment);
+
+// Pricing Configuration Routes
+routes.get("/pricing-config", checkAuthCookie, PricingConfigController.renderPricingConfigPage);
+routes.get("/pricing-config/create", checkAuthCookie, PricingConfigController.renderCreatePricingPage);
+routes.post("/pricing-config/create", checkAuthCookie, PricingConfigController.createPricingConfig);
+routes.get("/pricing-config/api", checkAuthCookie, PricingConfigController.getAllPricingConfigs);
+routes.get("/pricing-config/active", checkAuthCookie, PricingConfigController.getActivePricingConfigs);
+routes.put("/pricing-config/update", checkAuthCookie, PricingConfigController.updatePricingConfig);
+routes.delete("/pricing-config/delete", checkAuthCookie, PricingConfigController.deletePricingConfig);
+routes.put("/pricing-config/deactivate", checkAuthCookie, PricingConfigController.deactivatePricingConfig);
+
+// Room Retention Routes
+routes.post("/room/retain", checkAuthCookie, expressAsyncHandler(async (req, res) => {
+  const { room_id, retained_from, retained_to, retention_reason } = req.body;
+
+  if (!room_id || !retained_from || !retained_to) {
+    return res.status(400).json({
+      status: false,
+      message: "Room ID, start date, and end date are required"
+    });
+  }
+
+  const room = await RoomNumber.findOne({ where: { _id: room_id } });
+  if (!room) {
+    return res.status(404).json({
+      status: false,
+      message: "Room not found"
+    });
+  }
+
+  await RoomNumber.update(
+    {
+      is_retained: true,
+      retained_by: req.user.name,
+      retained_from: retained_from,
+      retained_to: retained_to,
+      retention_reason: retention_reason || 'Reserved by admin'
+    },
+    { where: { _id: room_id } }
+  );
+
+  return res.status(200).json({
+    status: true,
+    message: "Room retained successfully"
+  });
+}));
+
+routes.post("/room/release", checkAuthCookie, expressAsyncHandler(async (req, res) => {
+  const { room_id } = req.body;
+
+  if (!room_id) {
+    return res.status(400).json({
+      status: false,
+      message: "Room ID is required"
+    });
+  }
+
+  await RoomNumber.update(
+    {
+      is_retained: false,
+      retained_by: null,
+      retained_from: null,
+      retained_to: null,
+      retention_reason: null
+    },
+    { where: { _id: room_id } }
+  );
+
+  return res.status(200).json({
+    status: true,
+    message: "Room released successfully"
+  });
+}));
+
 
 
 
