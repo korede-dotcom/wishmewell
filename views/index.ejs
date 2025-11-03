@@ -1292,6 +1292,21 @@ line-height: 1;
       sessionStorage.setItem('promotionModalShown', 'true');
     }, 2000);
   }
+
+  // Ensure modal close buttons work properly
+  $(document).ready(function() {
+    // Handle close button clicks
+    $('[data-dismiss="modal"]').on('click', function() {
+      $('#promotionModal').modal('hide');
+    });
+
+    // Handle backdrop click
+    $('#promotionModal').on('click', function(e) {
+      if ($(e.target).is('.modal')) {
+        $('#promotionModal').modal('hide');
+      }
+    });
+  });
 <% } %>
 
 </script>

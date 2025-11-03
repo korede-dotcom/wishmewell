@@ -25,6 +25,7 @@ const PartPaymentController = require("../controllers/PartPayment");
 const PricingConfigController = require("../controllers/PricingConfig");
 const PartPayment = require("../models/PartPayment");
 const PricingConfig = require("../models/PricingConfig");
+const RoomTransfer = require("../models/RoomTransfer");
 
 const fs = require('fs');
 
@@ -1431,6 +1432,199 @@ routes.post("/room/release", checkAuthCookie, expressAsyncHandler(async (req, re
   });
 }));
 
+// API: Get all room categories
+routes.get("/api/hotel/categories", checkAuthCookie, expressAsyncHandler(async (req, res) => {
+  const categories = await Room.findAll({
+    order: [['category_name', 'ASC']]
+  });
+
+  return res.status(200).json({
+    status: true,
+    data: {
+      categories: categories
+    }
+  });
+}));
+
+// API: Get rooms by category
+routes.get("/api/hotel/rooms/category/:categoryId", checkAuthCookie, expressAsyncHandler(async (req, res) => {
+  const { categoryId } = req.params;
+
+  const rooms = await RoomNumber.findAll({
+    where: { category_id: categoryId },
+    order: [['room_number', 'ASC']]
+  });
+
+  return res.status(200).json({
+    status: true,
+    data: {
+      rooms: rooms
+    }
+  });
+}));
+
+// Room Transfer Route
+routes.post("/transfer-room", checkAuthCookie, expressAsyncHandler(async (req, res) => {
+  const {
+    reference_id,
+    old_room_id,
+    old_room_number,
+    new_room_id,
+    new_room_number,
+    new_room_name,
+    new_category_id,
+    new_category_name
+  } = req.body;
+
+  if (!reference_id || !old_room_id || !new_room_id) {
+    return res.status(400).json({
+      status: false,
+      message: "Missing required fields"
+    });
+  }
+
+  // Check if new room is available
+  const newRoom = await RoomNumber.findOne({ where: { _id: new_room_id } });
+  if (!newRoom) {
+    return res.status(404).json({
+      status: false,
+      message: "New room not found"
+    });
+  }
+
+  if (newRoom.status) {
+    return res.status(400).json({
+      status: false,
+      message: "Selected room is already booked"
+    });
+  }
+
+  // Get the booking
+  const booking = await HotelBooking.findOne({ where: { reference_id } });
+  if (!booking) {
+    return res.status(404).json({
+      status: false,
+      message: "Booking not found"
+    });
+  }
+
+  // Start transaction
+  const t = await connectDB.transaction();
+
+  try {
+    // Save transfer history
+    await RoomTransfer.create({
+      booking_reference: reference_id,
+      guest_name: booking.guest_name,
+      old_room_id: old_room_id,
+      old_room_number: old_room_number,
+      old_room_name: booking.room_name,
+      old_category_id: booking.category_id,
+      old_category_name: booking.category_name,
+      new_room_id: new_room_id,
+      new_room_number: new_room_number,
+      new_room_name: new_room_name,
+      new_category_id: new_category_id,
+      new_category_name: new_category_name,
+      transferred_by: req.user.name,
+      transfer_reason: req.body.transfer_reason || null,
+      booking_start: booking.start,
+      booking_end: booking.end
+    }, { transaction: t });
+
+    // Update the booking with new room details
+    await HotelBooking.update(
+      {
+        room_id: new_room_id,
+        room_number: new_room_number,
+        room_name: new_room_name,
+        category_id: new_category_id,
+        category_name: new_category_name
+      },
+      { where: { reference_id }, transaction: t }
+    );
+
+    // Free up the old room (set status to false)
+    await RoomNumber.update(
+      { status: false },
+      { where: { _id: old_room_id }, transaction: t }
+    );
+
+    // Mark the new room as booked (set status to true) if booking is active
+    const now = new Date();
+    const bookingStart = new Date(booking.start);
+    const bookingEnd = new Date(booking.end);
+
+    if (now >= bookingStart && now <= bookingEnd && booking.checked_in) {
+      await RoomNumber.update(
+        { status: true },
+        { where: { _id: new_room_id }, transaction: t }
+      );
+    }
+
+    // Commit transaction
+    await t.commit();
+
+    return res.status(200).json({
+      status: true,
+      message: `Room successfully transferred from ${old_room_number} to ${new_room_number}`,
+      data: {
+        old_room: old_room_number,
+        new_room: new_room_number
+      }
+    });
+
+  } catch (error) {
+    // Rollback transaction on error
+    await t.rollback();
+    console.error('Error transferring room:', error);
+    return res.status(500).json({
+      status: false,
+      message: "Failed to transfer room: " + error.message
+    });
+  }
+}));
+
+// Get room transfer history
+routes.get("/room-transfer-history", checkAuthCookie, expressAsyncHandler(async (req, res) => {
+  const { reference_id } = req.query;
+
+  console.log('🔍 Fetching transfer history for reference_id:', reference_id);
+
+  let whereClause = {};
+  if (reference_id) {
+    whereClause.booking_reference = reference_id;
+  }
+
+  const transfers = await RoomTransfer.findAll({
+    where: whereClause,
+    order: [['createdAt', 'DESC']]
+  });
+
+  console.log('📊 Found transfers:', transfers.length);
+
+  return res.status(200).json({
+    status: true,
+    data: {
+      transfers: transfers
+    }
+  });
+}));
+
+// Get room transfer history page
+routes.get("/room-transfers", checkAuthCookie, async (req, res) => {
+  const transfers = await RoomTransfer.findAll({
+    order: [['createdAt', 'DESC']],
+    limit: 100
+  });
+
+  res.render('room-transfers', {
+    name: req.user.name,
+    email: req.user.email,
+    roleName: req.user.roleName,
+    transfers: transfers
+  });
+});
 
 
 

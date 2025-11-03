@@ -290,6 +290,9 @@
                 <!-- Event details will be dynamically populated here -->
               </div>
               <div class="modal-footer">
+                <button type="button" id="transferRoomBtnCalendar" class="btn btn-warning" style="display: none;">
+					<i class="fas fa-exchange-alt"></i> Transfer Room
+				</button>
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">
 					<i class="fas fa-times"></i> Close
 				</button>
@@ -297,7 +300,63 @@
             </div>
           </div>
         </div>
-        
+
+        <!-- Transfer Room Modal -->
+        <div id="transferRoomModalCalendar" class="modal fade" tabindex="-1" role="dialog">
+          <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h5 class="modal-title">
+					<i class="fas fa-exchange-alt"></i> Transfer Room
+				</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                  <span aria-hidden="true">&times;</span>
+                </button>
+              </div>
+              <div class="modal-body">
+                <div class="alert alert-info">
+                  <i class="fas fa-info-circle"></i>
+                  <strong>Current Room:</strong> <span id="currentRoomInfo"></span>
+                </div>
+
+                <form id="transferRoomFormCalendar">
+                  <div class="form-group">
+                    <label for="newRoomCategoryCalendar">
+                      <i class="fas fa-th-large"></i> Select New Room Category
+                    </label>
+                    <select class="form-control" id="newRoomCategoryCalendar" required>
+                      <option value="">-- Select Category --</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group" id="newRoomNumberGroupCalendar" style="display: none;">
+                    <label for="newRoomNumberCalendar">
+                      <i class="fas fa-door-open"></i> Select Available Room
+                    </label>
+                    <select class="form-control" id="newRoomNumberCalendar" required>
+                      <option value="">-- Select Room --</option>
+                    </select>
+                  </div>
+
+                  <div class="alert alert-warning" id="transferWarningCalendar" style="display: none;">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <strong>Warning:</strong> This will move the guest to the selected room. The current room will be freed up.
+                  </div>
+                </form>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+					<i class="fas fa-times"></i> Cancel
+				</button>
+                <button type="button" id="confirmTransferBtnCalendar" class="btn btn-success" disabled>
+					<i class="fas fa-check"></i> Confirm Transfer
+				</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
 			</div>
 			<div id="delete_asset" class="modal fade delete-modal" role="dialog">
 				<div class="modal-dialog modal-dialog-centered">
@@ -429,8 +488,12 @@
       textColor: '#fff',
       extendedProps: {
         type: 'booking',
+        referenceId: booking.reference_id,
+        roomId: booking.room_id,
         roomName: booking.room_name,
         roomNumber: booking.room_number,
+        categoryId: booking.category_id,
+        categoryName: booking.category_name,
         guestName: booking.guest_name,
         amount: (booking.amount / 100).toFixed(2),
         amountPaid: booking.amount_paid ? (booking.amount_paid / 100).toFixed(2) : (booking.amount / 100).toFixed(2),
@@ -640,6 +703,22 @@
 
       document.getElementById('modalTitle').textContent = modalTitle;
       document.getElementById('eventDetails').innerHTML = modalContent;
+
+      // Show/hide transfer button based on event type
+      const transferBtn = document.getElementById('transferRoomBtnCalendar');
+      if (info.event.extendedProps.type === 'retention') {
+        transferBtn.style.display = 'none';
+      } else {
+        transferBtn.style.display = 'inline-block';
+        // Store booking data for transfer
+        transferBtn.dataset.referenceId = info.event.extendedProps.referenceId;
+        transferBtn.dataset.roomId = info.event.extendedProps.roomId;
+        transferBtn.dataset.roomNumber = info.event.extendedProps.roomNumber;
+        transferBtn.dataset.roomName = info.event.extendedProps.roomName;
+        transferBtn.dataset.categoryId = info.event.extendedProps.categoryId;
+        transferBtn.dataset.categoryName = info.event.extendedProps.categoryName;
+      }
+
       $('#detailsModal').modal('show'); // Show the modal using Bootstrap
     }
   });
@@ -647,8 +726,225 @@
   calendar.render();
 });
 
+// Room Transfer functionality for Calendar
+let availableRoomsCalendar = [];
+let currentBookingCalendar = {};
+
+// Open transfer modal when transfer button is clicked
+document.getElementById('transferRoomBtnCalendar').addEventListener('click', function() {
+  const btn = this;
+  currentBookingCalendar = {
+    reference_id: btn.dataset.referenceId,
+    room_id: btn.dataset.roomId,
+    room_number: btn.dataset.roomNumber,
+    room_name: btn.dataset.roomName,
+    category_id: btn.dataset.categoryId,
+    category_name: btn.dataset.categoryName
+  };
+
+  // Update current room info
+  document.getElementById('currentRoomInfo').textContent =
+    `${currentBookingCalendar.room_number} - ${currentBookingCalendar.room_name} (${currentBookingCalendar.category_name})`;
+
+  // Hide details modal and show transfer modal
+  $('#detailsModal').modal('hide');
+  $('#transferRoomModalCalendar').modal('show');
+});
+
+// Load categories when transfer modal opens
+$('#transferRoomModalCalendar').on('show.bs.modal', async function () {
+  try {
+    console.log('🔄 Loading categories from: /portal/api/hotel/categories');
+    const response = await fetch('/portal/api/hotel/categories', {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache'
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const data = await response.json();
+    console.log('✅ Categories loaded:', data);
+
+    const categorySelect = document.getElementById('newRoomCategoryCalendar');
+    categorySelect.innerHTML = '<option value="">-- Select Category --</option>';
+
+    if (data.status && data.data && data.data.categories) {
+      data.data.categories.forEach(category => {
+        const option = document.createElement('option');
+        option.value = category._id;
+        const price = parseFloat(category.price); // Price is already in naira
+        option.textContent = `${category.category_name} - ₦${price.toLocaleString('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        option.dataset.categoryName = category.category_name;
+        categorySelect.appendChild(option);
+      });
+      console.log(`✅ Loaded ${data.data.categories.length} categories`);
+    } else {
+      console.warn('⚠️ No categories found in response');
+    }
+  } catch (error) {
+    console.error('❌ Error loading categories:', error);
+    showToast('Failed to load room categories: ' + error.message, 'error');
+  }
+});
+
+// Load available rooms when category is selected
+document.getElementById('newRoomCategoryCalendar').addEventListener('change', async function() {
+  const categoryId = this.value;
+  const categoryName = this.options[this.selectedIndex].dataset.categoryName;
+
+  if (!categoryId) {
+    document.getElementById('newRoomNumberGroupCalendar').style.display = 'none';
+    document.getElementById('confirmTransferBtnCalendar').disabled = true;
+    return;
+  }
+
+  try {
+    console.log(`🔄 Loading rooms for category ${categoryId} from: /portal/api/hotel/rooms/category/${categoryId}`);
+    const response = await fetch(`/portal/api/hotel/rooms/category/${categoryId}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache'
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const data = await response.json();
+    console.log('✅ Rooms loaded:', data);
+
+    const roomSelect = document.getElementById('newRoomNumberCalendar');
+    roomSelect.innerHTML = '<option value="">-- Select Room --</option>';
+
+    // Filter out the current room and booked rooms
+    availableRoomsCalendar = data.data.rooms.filter(room =>
+      !room.status && room.room_number !== currentBookingCalendar.room_number
+    );
+
+    console.log(`✅ Found ${availableRoomsCalendar.length} available rooms`);
+
+    if (availableRoomsCalendar.length === 0) {
+      roomSelect.innerHTML = '<option value="">No available rooms in this category</option>';
+      document.getElementById('newRoomNumberGroupCalendar').style.display = 'block';
+      document.getElementById('confirmTransferBtnCalendar').disabled = true;
+      console.warn('⚠️ No available rooms in this category');
+      return;
+    }
+
+    availableRoomsCalendar.forEach(room => {
+      const option = document.createElement('option');
+      option.value = room._id;
+      option.textContent = `Room ${room.room_number} - ${room.room_name}`;
+      option.dataset.roomNumber = room.room_number;
+      option.dataset.roomName = room.room_name;
+      roomSelect.appendChild(option);
+    });
+
+    document.getElementById('newRoomNumberGroupCalendar').style.display = 'block';
+    document.getElementById('transferWarningCalendar').style.display = 'block';
+  } catch (error) {
+    console.error('❌ Error loading rooms:', error);
+    showToast('Failed to load available rooms: ' + error.message, 'error');
+  }
+});
+
+// Enable confirm button when room is selected
+document.getElementById('newRoomNumberCalendar').addEventListener('change', function() {
+  document.getElementById('confirmTransferBtnCalendar').disabled = !this.value;
+});
+
+// Handle transfer confirmation
+document.getElementById('confirmTransferBtnCalendar').addEventListener('click', async function() {
+  const newRoomId = document.getElementById('newRoomNumberCalendar').value;
+  const newRoomSelect = document.getElementById('newRoomNumberCalendar');
+  const selectedOption = newRoomSelect.options[newRoomSelect.selectedIndex];
+  const newRoomNumber = selectedOption.dataset.roomNumber;
+  const newRoomName = selectedOption.dataset.roomName;
+
+  const newCategoryId = document.getElementById('newRoomCategoryCalendar').value;
+  const newCategorySelect = document.getElementById('newRoomCategoryCalendar');
+  const selectedCategoryOption = newCategorySelect.options[newCategorySelect.selectedIndex];
+  const newCategoryName = selectedCategoryOption.dataset.categoryName;
+
+  if (!newRoomId) {
+    showToast('Please select a room', 'error');
+    return;
+  }
+
+  // Disable button and show loading
+  this.disabled = true;
+  this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Transferring...';
+
+  try {
+    const response = await fetch('/portal/transfer-room', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        reference_id: currentBookingCalendar.reference_id,
+        old_room_id: currentBookingCalendar.room_id,
+        old_room_number: currentBookingCalendar.room_number,
+        new_room_id: newRoomId,
+        new_room_number: newRoomNumber,
+        new_room_name: newRoomName,
+        new_category_id: newCategoryId,
+        new_category_name: newCategoryName
+      })
+    });
+
+    const data = await response.json();
+
+    if (data.status) {
+      showToast(data.message, 'success');
+      $('#transferRoomModalCalendar').modal('hide');
+      // Reload the page to refresh calendar
+      setTimeout(() => {
+        window.location.reload();
+      }, 1500);
+    } else {
+      showToast(data.message || 'Failed to transfer room', 'error');
+      this.disabled = false;
+      this.innerHTML = '<i class="fas fa-check"></i> Confirm Transfer';
+    }
+  } catch (error) {
+    console.error('Error transferring room:', error);
+    showToast('Failed to transfer room: ' + error.message, 'error');
+    this.disabled = false;
+    this.innerHTML = '<i class="fas fa-check"></i> Confirm Transfer';
+  }
+});
+
+// Reset form when modal is closed
+$('#transferRoomModalCalendar').on('hidden.bs.modal', function () {
+  document.getElementById('newRoomCategoryCalendar').value = '';
+  document.getElementById('newRoomNumberCalendar').value = '';
+  document.getElementById('newRoomNumberGroupCalendar').style.display = 'none';
+  document.getElementById('transferWarningCalendar').style.display = 'none';
+  document.getElementById('confirmTransferBtnCalendar').disabled = true;
+  document.getElementById('confirmTransferBtnCalendar').innerHTML = '<i class="fas fa-check"></i> Confirm Transfer';
+});
+
+function showToast(message, type) {
+  const backgroundColor = type === 'success' ? '#28a745' : type === 'error' ? '#dc3545' : '#ffc107';
+  Toastify({
+    text: message,
+    duration: 3000,
+    gravity: "top",
+    position: "center",
+    style: { background: backgroundColor },
+  }).showToast();
+}
+
       </script>
-	  
+
 </body>
 
 </html>

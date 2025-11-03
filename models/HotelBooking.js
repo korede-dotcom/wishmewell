@@ -110,6 +110,11 @@ const HotelBooking = sequelize.define('hotelbooking', {
         type: DataTypes.DOUBLE,
         defaultValue: 0.0,
     },
+    discount_per_night: {
+        type: DataTypes.DOUBLE,
+        defaultValue: 0.0,
+        comment: 'Discount amount per night in kobo/cents'
+    },
     created_at:{
         type: DataTypes.DATE,
         defaultValue: Sequelize.NOW,

@@ -150,9 +150,15 @@ console.log(bookedRooms);
     const pricingInfo = await pricingConfigRepo.getPriceForCategory(category_id, startDate);
     const pricePerNight = pricingInfo.price;
 
+    // Apply discount per night if provided
+    const discountPerNight = parseFloat(req.body.discount_per_night || 0) / 100; // Convert from kobo to naira
+    const effectivePricePerNight = pricePerNight - discountPerNight;
+
     // Calculate the total cost
-    const totalCost = daysDifference * pricePerNight;
+    const totalCost = daysDifference * effectivePricePerNight;
     console.log("🚀 ~ routes.post ~ totalCost:", totalCost)
+    console.log("🚀 ~ routes.post ~ discountPerNight:", discountPerNight)
+    console.log("🚀 ~ routes.post ~ effectivePricePerNight:", effectivePricePerNight)
 
     // Create a reference for the transaction
 
