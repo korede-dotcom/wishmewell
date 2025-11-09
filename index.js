@@ -198,4 +198,9 @@ app.use(errorHandler);
 
 const port = process.env.Port || 9800;
 
-app.listen(port, () => console.log(`Server running on ${port}`));
+const server = app.listen(port, () => console.log(`Server running on ${port}`));
+
+// Increase timeout for image uploads (5 minutes)
+server.timeout = 300000; // 5 minutes in milliseconds
+server.keepAliveTimeout = 300000;
+server.headersTimeout = 310000; // Slightly more than keepAliveTimeout

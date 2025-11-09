@@ -7,14 +7,18 @@ class CloudinaryRepo {
     cloudinary.config({
       cloud_name: process.env.cloud_name,
       api_key: process.env.api_key,
-      api_secret: process.env.api_secret
+      api_secret: process.env.api_secret,
+      timeout: 120000 // 2 minutes timeout
     });
 
     const storage = new CloudinaryStorage({
       cloudinary: cloudinary,
-      folder: process.env.folder_name,
-      allowedFormats: ['jpg', 'jpeg', 'png'],
-      transformation: [{ width: 500, height: 500, crop: 'limit' }]
+      params: {
+        folder: process.env.folder_name,
+        allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
+        transformation: [{ width: 1200, height: 1200, crop: 'limit', quality: 'auto:good' }],
+        timeout: 120000 // 2 minutes timeout
+      }
     });
 
     // this._parser = multer({ storage: storage, }).any('image');
@@ -32,12 +36,16 @@ class CloudinaryRepo {
 
     return new Promise((resolve, reject) => {
       const promises = [];
-  
+
       files?.forEach((file) => {
         promises.push(
           new Promise((resolve, reject) => {
             cloudinary.uploader.upload(
               file.path,
+              {
+                timeout: 600000, // 10 minutes
+                chunk_size: 6000000 // 6MB chunks
+              },
               function (error, result) {
                 if (error) {
                   console.log(error);
@@ -50,7 +58,7 @@ class CloudinaryRepo {
           })
         );
       });
-  
+
       Promise.all(promises)
         .then((results) => {
           resolve(results);
@@ -65,6 +73,20 @@ class CloudinaryRepo {
 
   update(publicId, file) {
     return cloudinary.uploader.upload(file.path, { public_id: publicId });
+  }
+
+  delete(publicId) {
+    return new Promise((resolve, reject) => {
+      cloudinary.uploader.destroy(publicId, function(error, result) {
+        if (error) {
+          console.log('Cloudinary delete error:', error);
+          reject(error);
+        } else {
+          console.log('Cloudinary delete result:', result);
+          resolve(result);
+        }
+      });
+    });
   }
 
   setParser(parser) {

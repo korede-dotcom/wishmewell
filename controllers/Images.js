@@ -198,6 +198,49 @@ const getBy = async (req, res, next) => {
     }
 }
 
+const deleteImage = async (req, res, next) => {
+    const { url } = req.body;
+
+    if (!url) {
+        return res.status(400).json({ status: false, message: "Image URL is required" });
+    }
+
+    try {
+        // Extract public_id from Cloudinary URL
+        // URL format: https://res.cloudinary.com/bada/image/upload/v1234567890/wishmewell/rooms/image.jpg
+        const urlParts = url.split('/');
+        const uploadIndex = urlParts.indexOf('upload');
+
+        if (uploadIndex === -1) {
+            return res.status(400).json({ status: false, message: "Invalid Cloudinary URL" });
+        }
+
+        // Get everything after 'upload/v1234567890/' and remove file extension
+        const publicIdParts = urlParts.slice(uploadIndex + 2);
+        const publicIdWithExt = publicIdParts.join('/');
+        const publicId = publicIdWithExt.substring(0, publicIdWithExt.lastIndexOf('.'));
+
+        console.log('Deleting image with public_id:', publicId);
+
+        // Delete from Cloudinary
+        const result = await cloudinaryRepo.delete(publicId);
+
+        console.log('Cloudinary delete result:', result);
+
+        // Delete from database if exists
+        await Images.destroy({ where: { url } });
+
+        res.status(200).json({
+            status: true,
+            message: "Image deleted successfully",
+            data: result
+        });
+    } catch (error) {
+        console.error('Error deleting image:', error);
+        next(error);
+    }
+}
+
 
 
 
@@ -214,5 +257,6 @@ const getBy = async (req, res, next) => {
 
 module.exports = {
     uploadBy,
-    getBy
+    getBy,
+    deleteImage
 }

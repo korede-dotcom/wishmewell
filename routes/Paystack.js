@@ -9,6 +9,7 @@ const {Sequelize,Op} = require('sequelize');
 const SendEmail = require("../utils/sendEmail");
 const checkAuthCookie = require("../middleware/checkAuthCookie");
 const PartPayment = require("../models/PartPayment");
+const PaymentHistory = require("../models/PaymentHistory");
 const pricingConfigRepo = require("../repos/PricingConfig-repo");
 // const todoControl = require("../controllers/Todo")
 // const allowedUser = require("../middleware/Authorization")
@@ -202,7 +203,7 @@ console.log(bookedRooms);
 
       // Create part payment record if applicable
       if (isPartPayment) {
-        await PartPayment.create({
+        const partPaymentRecord = await PartPayment.create({
           booking_id: saveData.id,
           reference_id: referenceId,
           total_amount: totalCost * 100,
@@ -217,6 +218,23 @@ console.log(bookedRooms);
           start_date: start,
           end_date: end,
           payment_status: 'partial'
+        });
+
+        // Record initial payment in history
+        await PaymentHistory.create({
+          booking_id: saveData.id,
+          part_payment_id: partPaymentRecord._id,
+          reference_id: referenceId,
+          payment_amount: amountPaid,
+          payment_type: 'initial',
+          payment_method: 'cash',
+          balance_before: totalCost * 100,
+          balance_after: balance,
+          total_amount: totalCost * 100,
+          guest_name: req.body.guest_name,
+          room_number: req.body.room_number,
+          recorded_by: req.user ? req.user.name : req.body.guest_name,
+          payment_date: new Date()
         });
       }
 

@@ -23,9 +23,14 @@ const Marque = require("../models/Marque");
 const { Parser } = require('json2csv');
 const PartPaymentController = require("../controllers/PartPayment");
 const PricingConfigController = require("../controllers/PricingConfig");
+const ExpenseController = require("../controllers/Expense");
+const DamageController = require("../controllers/Damage");
 const PartPayment = require("../models/PartPayment");
 const PricingConfig = require("../models/PricingConfig");
 const RoomTransfer = require("../models/RoomTransfer");
+const Expense = require("../models/Expense");
+const Damage = require("../models/Damage");
+const pricingConfigRepo = require("../repos/PricingConfig-repo");
 
 const fs = require('fs');
 
@@ -71,6 +76,20 @@ routes.get("/dashboard/monthly-bookings",checkAuthCookie,async (req,res) => {
       });
 })
 routes.get("/dashboard",checkAuthCookie,async (req,res) => {
+      // Get today's date range
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const endOfToday = new Date();
+      endOfToday.setHours(23, 59, 59, 999);
+
+      // Get current month date range
+      const startOfMonth = new Date();
+      startOfMonth.setDate(1);
+      startOfMonth.setHours(0, 0, 0, 0);
+      const endOfMonth = new Date();
+      endOfMonth.setMonth(endOfMonth.getMonth() + 1);
+      endOfMonth.setDate(0);
+      endOfMonth.setHours(23, 59, 59, 999);
 
 // Get the current date in 'YYYY-MM-DD' format
 const currentDate = new Date().toISOString().slice(0, 10); 
@@ -155,7 +174,18 @@ const barSummary = await DrinkLog.findAll({
 
    const totalDrink = await Drink.count({where:{}})
 
-    
+      // Get expenses data
+      const expenseRepo = require('../repos/Expense-repo');
+      const damageRepo = require('../repos/Damage-repo');
+
+      const todayExpenses = await expenseRepo.getTotalByDateRange(startOfToday, endOfToday);
+      const monthExpenses = await expenseRepo.getTotalByDateRange(startOfMonth, endOfMonth);
+
+      const todayDamages = await damageRepo.getTotalByDateRange(startOfToday, endOfToday);
+      const monthDamages = await damageRepo.getTotalByDateRange(startOfMonth, endOfMonth);
+
+      const pendingDamages = await Damage.count({ where: { status: 'pending' } });
+
            return res.render('index', {
               name: req.user.name ,
               email: req.user.email ,
@@ -169,9 +199,14 @@ const barSummary = await DrinkLog.findAll({
                   totalDrink:totalDrink,
                   totalAmountForWebOnline:totalAmountForWebOnline[0].dataValues,
                   totalAmountForReception:totalAmountForReception[0].dataValues,
-                  roomCount:roomCount
+                  roomCount:roomCount,
+                  todayExpenses: todayExpenses || 0,
+                  monthExpenses: monthExpenses || 0,
+                  todayDamages: todayDamages || 0,
+                  monthDamages: monthDamages || 0,
+                  pendingDamages: pendingDamages || 0
                   // totalAmountByBookedFrom:totalAmountByBookedFrom
-                  
+
               }
             });
       })
@@ -226,18 +261,30 @@ routes.post("/edit-room-category",checkAuthCookie,async (req,res) => {
         const categoryId = req.query.id;
         const updateData = { ...req.body };
 
+        console.log("🔄 Updating category:", categoryId);
+        console.log("📦 Update data received:", {
+          hasNewImages: !!updateData.newImages,
+          newImagesCount: updateData.newImages?.length || 0,
+          hasDeletedImages: !!updateData.deletedImages,
+          deletedImagesCount: updateData.deletedImages?.length || 0
+        });
+
         // Get current category to access existing pictures
         const currentCategory = await RoomRepo.categoryById(categoryId);
         let currentPictures = currentCategory.dataValues.picture || [];
 
+        console.log("📸 Current pictures count:", currentPictures.length);
+
         // Handle deleted images
         if (updateData.deletedImages && Array.isArray(updateData.deletedImages)) {
+          console.log("🗑️ Deleting images:", updateData.deletedImages);
           currentPictures = currentPictures.filter(img => !updateData.deletedImages.includes(img));
           delete updateData.deletedImages;
         }
 
         // Handle new images
         if (updateData.newImages && Array.isArray(updateData.newImages)) {
+          console.log("➕ Adding new images:", updateData.newImages);
           currentPictures = [...currentPictures, ...updateData.newImages];
           delete updateData.newImages;
         }
@@ -245,15 +292,28 @@ routes.post("/edit-room-category",checkAuthCookie,async (req,res) => {
         // Update pictures array
         updateData.picture = currentPictures;
 
+        console.log("📸 Final pictures count:", currentPictures.length);
+        console.log("💾 Saving to database...");
+
         // Update category
         const categories = await RoomRepo.editcategory(categoryId, updateData);
 
-        if (categories.length > 0) {
-          return res.json({status: true, message: "Category updated successfully"});
+        console.log("✅ Update result:", categories);
+
+        if (categories && categories.length > 0) {
+          // Verify the update by fetching the category again
+          const updatedCategory = await RoomRepo.categoryById(categoryId);
+          console.log("✅ Verified pictures count:", updatedCategory.dataValues.picture?.length || 0);
+
+          return res.json({
+            status: true,
+            message: "Category updated successfully",
+            pictureCount: updatedCategory.dataValues.picture?.length || 0
+          });
         }
         return res.json({status: false, message: "Error while editing category"});
       } catch (error) {
-        console.error("Error updating category:", error);
+        console.error("❌ Error updating category:", error);
         return res.status(500).json({status: false, message: error.message});
       }
       })
@@ -1358,6 +1418,66 @@ routes.get("/part-payments", checkAuthCookie, PartPaymentController.renderPartPa
 routes.get("/part-payments/api", checkAuthCookie, PartPaymentController.getAllPartPayments);
 routes.get("/complete-payment", checkAuthCookie, PartPaymentController.renderCompletePaymentPage);
 routes.post("/complete-payment/:id", checkAuthCookie, PartPaymentController.completePartPayment);
+routes.get("/api/payment-history/:id", checkAuthCookie, PartPaymentController.getPaymentHistory);
+
+// Part Payments CSV Export
+routes.get('/part-payments-csv', checkAuthCookie, async (req, res) => {
+  try {
+    const { start, end } = req.query;
+    let whereClause = { payment_status: 'partial' };
+
+    if (start && end) {
+      const startDate = new Date(start);
+      startDate.setHours(0, 0, 0, 0);
+
+      const endDate = new Date(end);
+      endDate.setHours(23, 59, 59, 999);
+
+      whereClause.created_at = {
+        [Op.between]: [startDate, endDate]
+      };
+    }
+
+    const partPayments = await PartPayment.findAll({
+      where: whereClause,
+      order: [['created_at', 'DESC']]
+    });
+
+    // Format data for CSV
+    const formattedData = partPayments.map((payment, index) => ({
+      "S/N": index + 1,
+      "Reference ID": payment.reference_id || '',
+      "Guest Name": payment.guest_name || '',
+      "Email": payment.guest_email || '',
+      "Phone": payment.guest_phone || '',
+      "Room Name": payment.room_name || '',
+      "Room Number": payment.room_number || '',
+      "Category": payment.category_name || '',
+      "Total Amount (₦)": payment.total_amount ? (payment.total_amount / 100).toFixed(2) : '0.00',
+      "Amount Paid (₦)": payment.amount_paid ? (payment.amount_paid / 100).toFixed(2) : '0.00',
+      "Balance (₦)": payment.balance ? (payment.balance / 100).toFixed(2) : '0.00',
+      "Payment Percentage": payment.total_amount ? `${Math.round((payment.amount_paid / payment.total_amount) * 100)}%` : '0%',
+      "Check In": payment.start_date ? new Date(payment.start_date).toLocaleDateString('en-GB') : 'N/A',
+      "Check Out": payment.end_date ? new Date(payment.end_date).toLocaleDateString('en-GB') : 'N/A',
+      "Status": payment.payment_status || '',
+      "Created At": payment.created_at ? new Date(payment.created_at).toLocaleString('en-GB') : 'N/A',
+    }));
+
+    // Convert to CSV
+    const json2csvParser = new Parser();
+    const csv = json2csvParser.parse(formattedData);
+
+    const fileName = `part_payments_${start || 'all'}_${end || 'all'}.csv`;
+
+    // Set headers and send response
+    res.header('Content-Type', 'text/csv');
+    res.attachment(fileName);
+    res.send(csv);
+  } catch (error) {
+    console.error('Error generating part payments CSV:', error);
+    res.status(500).send('Error generating CSV');
+  }
+});
 
 // Pricing Configuration Routes
 routes.get("/pricing-config", checkAuthCookie, PricingConfigController.renderPricingConfigPage);
@@ -1368,6 +1488,127 @@ routes.get("/pricing-config/active", checkAuthCookie, PricingConfigController.ge
 routes.put("/pricing-config/update", checkAuthCookie, PricingConfigController.updatePricingConfig);
 routes.delete("/pricing-config/delete", checkAuthCookie, PricingConfigController.deletePricingConfig);
 routes.put("/pricing-config/deactivate", checkAuthCookie, PricingConfigController.deactivatePricingConfig);
+
+// Expense Routes
+routes.get("/expenses", checkAuthCookie, ExpenseController.renderExpensesPage);
+routes.post("/expenses/create", checkAuthCookie, ExpenseController.createExpense);
+routes.put("/expenses/update/:id", checkAuthCookie, ExpenseController.updateExpense);
+routes.delete("/expenses/delete/:id", checkAuthCookie, ExpenseController.deleteExpense);
+routes.get("/expenses/api/:id", checkAuthCookie, ExpenseController.getExpenseById);
+
+// Expenses CSV Export
+routes.get('/expenses-csv', checkAuthCookie, async (req, res) => {
+  try {
+    const { start, end } = req.query;
+    let whereClause = {};
+
+    if (start && end) {
+      const startDate = new Date(start);
+      startDate.setHours(0, 0, 0, 0);
+
+      const endDate = new Date(end);
+      endDate.setHours(23, 59, 59, 999);
+
+      whereClause.expense_date = {
+        [Op.between]: [startDate, endDate]
+      };
+    }
+
+    const expenses = await Expense.findAll({
+      where: whereClause,
+      order: [['expense_date', 'DESC']]
+    });
+
+    // Format data for CSV
+    const formattedData = expenses.map((expense, index) => ({
+      "S/N": index + 1,
+      "Expense Name": expense.expense_name || '',
+      "Category": expense.category || '',
+      "Amount (₦)": expense.amount ? (expense.amount / 100).toFixed(2) : '0.00',
+      "Date": expense.expense_date ? new Date(expense.expense_date).toLocaleDateString('en-GB') : 'N/A',
+      "Description": expense.description || '',
+      "Recorded By": expense.recorded_by || '',
+      "Created At": expense.created_at ? new Date(expense.created_at).toLocaleString('en-GB') : 'N/A',
+    }));
+
+    // Convert to CSV
+    const json2csvParser = new Parser();
+    const csv = json2csvParser.parse(formattedData);
+
+    const fileName = `expenses_${start || 'all'}_${end || 'all'}.csv`;
+
+    // Set headers and send response
+    res.header('Content-Type', 'text/csv');
+    res.attachment(fileName);
+    res.send(csv);
+  } catch (error) {
+    console.error('Error generating expenses CSV:', error);
+    res.status(500).send('Error generating CSV');
+  }
+});
+
+// Damage Routes
+routes.get("/damages", checkAuthCookie, DamageController.renderDamagesPage);
+routes.post("/damages/create", checkAuthCookie, DamageController.createDamage);
+routes.put("/damages/update/:id", checkAuthCookie, DamageController.updateDamage);
+routes.put("/damages/status/:id", checkAuthCookie, DamageController.updateDamageStatus);
+routes.delete("/damages/delete/:id", checkAuthCookie, DamageController.deleteDamage);
+routes.get("/damages/api/:id", checkAuthCookie, DamageController.getDamageById);
+
+// Damages CSV Export
+routes.get('/damages-csv', checkAuthCookie, async (req, res) => {
+  try {
+    const { start, end } = req.query;
+    let whereClause = {};
+
+    if (start && end) {
+      const startDate = new Date(start);
+      startDate.setHours(0, 0, 0, 0);
+
+      const endDate = new Date(end);
+      endDate.setHours(23, 59, 59, 999);
+
+      whereClause.damage_date = {
+        [Op.between]: [startDate, endDate]
+      };
+    }
+
+    const damages = await Damage.findAll({
+      where: whereClause,
+      order: [['damage_date', 'DESC']]
+    });
+
+    // Format data for CSV
+    const formattedData = damages.map((damage, index) => ({
+      "S/N": index + 1,
+      "Room Number": damage.room_number || '',
+      "Room Name": damage.room_name || '',
+      "Description": damage.damage_description || '',
+      "Action Type": damage.action_type || '',
+      "Amount (₦)": damage.amount ? (damage.amount / 100).toFixed(2) : '0.00',
+      "Date": damage.damage_date ? new Date(damage.damage_date).toLocaleDateString('en-GB') : 'N/A',
+      "Status": damage.status || '',
+      "Recorded By": damage.recorded_by || '',
+      "Completed Date": damage.completed_date ? new Date(damage.completed_date).toLocaleDateString('en-GB') : 'N/A',
+      "Notes": damage.notes || '',
+      "Created At": damage.created_at ? new Date(damage.created_at).toLocaleString('en-GB') : 'N/A',
+    }));
+
+    // Convert to CSV
+    const json2csvParser = new Parser();
+    const csv = json2csvParser.parse(formattedData);
+
+    const fileName = `damages_${start || 'all'}_${end || 'all'}.csv`;
+
+    // Set headers and send response
+    res.header('Content-Type', 'text/csv');
+    res.attachment(fileName);
+    res.send(csv);
+  } catch (error) {
+    console.error('Error generating damages CSV:', error);
+    res.status(500).send('Error generating CSV');
+  }
+});
 
 // Room Retention Routes
 routes.post("/room/retain", checkAuthCookie, expressAsyncHandler(async (req, res) => {
@@ -1442,6 +1683,26 @@ routes.get("/api/hotel/categories", checkAuthCookie, expressAsyncHandler(async (
     status: true,
     data: {
       categories: categories
+    }
+  });
+}));
+
+// API: Get pricing for a category on a specific date (checks for special pricing)
+routes.get("/api/pricing/category/:categoryId", checkAuthCookie, expressAsyncHandler(async (req, res) => {
+  const { categoryId } = req.params;
+  const { date } = req.query; // Expected format: YYYY-MM-DD
+
+  console.log(`🔍 Fetching pricing for category ${categoryId} on date ${date}`);
+
+  const bookingDate = date ? new Date(date) : new Date();
+  const pricingInfo = await pricingConfigRepo.getPriceForCategory(categoryId, bookingDate);
+
+  return res.status(200).json({
+    status: true,
+    data: {
+      price: pricingInfo.price,
+      hasSpecialPrice: pricingInfo.isSpecialPrice,
+      pricingConfig: pricingInfo.pricingConfig
     }
   });
 }));

@@ -100,6 +100,37 @@
             <div class="col-sm-12">
                 <div class="card card-table">
                     <div class="card-body booking_card">
+                        <!-- Date Filter and Download Section -->
+                        <div class="mb-4">
+                            <form method="get" action="/portal/part-payments" id="filterForm">
+                                <div class="row align-items-end">
+                                    <div class="col-md-3">
+                                        <label for="start_date" class="font-weight-bold">
+                                            <i class="fas fa-calendar-alt"></i> Start Date
+                                        </label>
+                                        <input type="date" id="start_date" name="start" class="form-control">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="end_date" class="font-weight-bold">
+                                            <i class="fas fa-calendar-alt"></i> End Date
+                                        </label>
+                                        <input type="date" id="end_date" name="end" class="form-control">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <button type="submit" class="btn btn-primary mr-2">
+                                            <i class="fas fa-filter"></i> Filter
+                                        </button>
+                                        <button type="button" id="download-csv" class="btn btn-success mr-2">
+                                            <i class="fas fa-download"></i> Download CSV
+                                        </button>
+                                        <a href="/portal/part-payments" class="btn btn-secondary">
+                                            <i class="fas fa-redo"></i> Reset
+                                        </a>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+
                         <div class="table-responsive">
                             <table class="datatable table table-stripped table table-hover table-center mb-0">
                                 <thead>
@@ -228,6 +259,32 @@
 <script src="assets/plugins/datatables/jquery.dataTables.min.js"></script>
 <script src="assets/plugins/datatables/datatables.min.js"></script>
 <script src="assets/js/script.js"></script>
+
+<script>
+    // Handle CSV download
+    document.getElementById('download-csv').addEventListener('click', function(e) {
+        e.preventDefault();
+
+        const startDate = document.getElementById('start_date').value;
+        const endDate = document.getElementById('end_date').value;
+
+        // Build the request URL
+        let requestUrl = '/portal/part-payments-csv';
+        const params = [];
+
+        if (startDate) params.push(`start=${startDate}`);
+        if (endDate) params.push(`end=${endDate}`);
+
+        if (params.length > 0) {
+            requestUrl += '?' + params.join('&');
+        }
+
+        // Create an anchor element to trigger download
+        const link = document.createElement('a');
+        link.href = requestUrl;
+        link.click();
+    });
+</script>
 </body>
 </html>
 

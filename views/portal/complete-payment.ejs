@@ -119,11 +119,28 @@
                     </div>
                 </div>
 
+                <!-- Payment History Card -->
+                <div class="card mb-4" style="border-left: 4px solid #6c757d;">
+                    <div class="card-body">
+                        <h5 class="card-title mb-4">
+                            <i class="fas fa-history" style="color: #6c757d;"></i> Payment History
+                        </h5>
+                        <div id="paymentHistoryContainer">
+                            <div class="text-center py-3">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="sr-only">Loading...</span>
+                                </div>
+                                <p class="text-muted mt-2">Loading payment history...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Payment Form Card -->
                 <div class="card" style="border-left: 4px solid #28a745;">
                     <div class="card-body">
                         <h5 class="card-title mb-4">
-                            <i class="fas fa-credit-card" style="color: #28a745;"></i> Complete Payment
+                            <i class="fas fa-credit-card" style="color: #28a745;"></i> Make Payment
                         </h5>
                         <form id="completePaymentForm">
                             <div class="form-group">
@@ -136,25 +153,25 @@
                                             <i class="fas fa-naira-sign"></i>
                                         </span>
                                     </div>
-                                    <input type="number"
+                                    <input type="text"
                                            class="form-control form-control-lg"
                                            id="remaining_amount"
                                            name="remaining_amount"
-                                           step="0.01"
-                                           max="<%= partPayment.balance / 100 %>"
                                            placeholder="0.00"
                                            required
                                            style="font-size: 20px; font-weight: bold;">
                                 </div>
                                 <small class="form-text text-muted">
                                     <i class="fas fa-info-circle"></i> Maximum amount: ₦<%= (partPayment.balance / 100).toLocaleString() %>
+                                    <br>
+                                    <i class="fas fa-lightbulb"></i> You can pay any amount up to the balance due
                                 </small>
                             </div>
 
                             <div class="form-group mt-4">
                                 <button type="submit" class="btn btn-lg btn-block" id="submitBtn"
                                         style="background-color: #c19b76; border-color: #c19b76; color: white; font-weight: bold;">
-                                    <i class="fas fa-check-circle"></i> Complete Payment
+                                    <i class="fas fa-check-circle"></i> Submit Payment
                                 </button>
                             </div>
                         </form>
@@ -171,14 +188,124 @@
 <script src="assets/js/script.js"></script>
 
 <script>
+    // Format currency input as user types
+    function formatCurrencyAsType(e) {
+        const input = e.target;
+        let cursorPosition = input.selectionStart;
+        let value = input.value;
+
+        const commasBeforeCursor = (value.substring(0, cursorPosition).match(/,/g) || []).length;
+        const numericValue = value.replace(/[^0-9]/g, '');
+
+        if (numericValue === '') {
+            input.value = '';
+            return;
+        }
+
+        const formattedValue = parseInt(numericValue, 10).toLocaleString('en-NG');
+        input.value = formattedValue;
+
+        const commasAfterCursor = (formattedValue.substring(0, cursorPosition).match(/,/g) || []).length;
+        const commasDiff = commasAfterCursor - commasBeforeCursor;
+        const newCursorPosition = cursorPosition + commasDiff;
+
+        input.setSelectionRange(newCursorPosition, newCursorPosition);
+    }
+
+    // Add currency formatting to payment amount input
+    const amountInput = document.getElementById('remaining_amount');
+    amountInput.addEventListener('input', formatCurrencyAsType);
+
+    // Get numeric value from formatted string
+    function getNumericValue(formattedValue) {
+        return parseFloat(formattedValue.replace(/,/g, '')) || 0;
+    }
+
+    // Load payment history
+    async function loadPaymentHistory() {
+        try {
+            const response = await fetch('/portal/api/payment-history/<%= partPayment._id %>');
+            const data = await response.json();
+
+            const container = document.getElementById('paymentHistoryContainer');
+
+            if (data.status && data.data.paymentHistory && data.data.paymentHistory.length > 0) {
+                const history = data.data.paymentHistory;
+                let html = '<div class="timeline">';
+
+                history.forEach((payment, index) => {
+                    const paymentAmount = (payment.payment_amount / 100).toLocaleString('en-NG', {minimumFractionDigits: 2});
+                    const balanceAfter = (payment.balance_after / 100).toLocaleString('en-NG', {minimumFractionDigits: 2});
+                    const paymentDate = new Date(payment.payment_date).toLocaleString('en-GB', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+
+                    const isInitial = payment.payment_type === 'initial';
+                    const isFinal = payment.payment_type === 'final';
+                    const iconColor = isInitial ? '#c19b76' : (isFinal ? '#28a745' : '#FFA500');
+                    const icon = isInitial ? 'fa-play-circle' : (isFinal ? 'fa-check-circle' : 'fa-coins');
+
+                    html += `
+                        <div class="timeline-item" style="display: flex; margin-bottom: 20px; position: relative;">
+                            <div style="flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; background: ${iconColor}; display: flex; align-items: center; justify-content: center; color: white; margin-right: 15px;">
+                                <i class="fas ${icon}"></i>
+                            </div>
+                            <div style="flex: 1; background: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 3px solid ${iconColor};">
+                                <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px;">
+                                    <div>
+                                        <strong style="color: ${iconColor}; text-transform: capitalize;">${payment.payment_type} Payment</strong>
+                                        <br>
+                                        <small class="text-muted"><i class="fas fa-clock"></i> ${paymentDate}</small>
+                                    </div>
+                                    <div class="text-right">
+                                        <h5 style="color: #28a745; margin: 0;">₦${paymentAmount}</h5>
+                                        <small class="text-muted">Balance: ₦${balanceAfter}</small>
+                                    </div>
+                                </div>
+                                ${payment.recorded_by ? `<small class="text-muted"><i class="fas fa-user"></i> Recorded by: ${payment.recorded_by}</small>` : ''}
+                                ${payment.notes ? `<div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #dee2e6;"><small>${payment.notes}</small></div>` : ''}
+                            </div>
+                        </div>
+                    `;
+                });
+
+                html += '</div>';
+                container.innerHTML = html;
+            } else {
+                container.innerHTML = `
+                    <div class="text-center py-3">
+                        <i class="fas fa-info-circle fa-2x text-muted mb-2"></i>
+                        <p class="text-muted">No payment history available yet</p>
+                    </div>
+                `;
+            }
+        } catch (error) {
+            console.error('Error loading payment history:', error);
+            document.getElementById('paymentHistoryContainer').innerHTML = `
+                <div class="text-center py-3">
+                    <i class="fas fa-exclamation-triangle fa-2x text-warning mb-2"></i>
+                    <p class="text-muted">Failed to load payment history</p>
+                </div>
+            `;
+        }
+    }
+
+    // Load payment history on page load
+    loadPaymentHistory();
+
     document.getElementById('completePaymentForm').addEventListener('submit', async function(e) {
         e.preventDefault();
-        
+
         const submitBtn = document.getElementById('submitBtn');
-        const remainingAmount = document.getElementById('remaining_amount').value;
+        const remainingAmountFormatted = document.getElementById('remaining_amount').value;
+        const remainingAmount = getNumericValue(remainingAmountFormatted);
         const maxAmount = <%= partPayment.balance / 100 %>;
-        
-        if (!remainingAmount || parseFloat(remainingAmount) <= 0) {
+
+        if (!remainingAmount || remainingAmount <= 0) {
             Toastify({
                 text: "Please enter a valid amount",
                 duration: 3000,
@@ -188,10 +315,10 @@
             }).showToast();
             return;
         }
-        
-        if (parseFloat(remainingAmount) > maxAmount) {
+
+        if (remainingAmount > maxAmount) {
             Toastify({
-                text: "Amount cannot exceed balance due",
+                text: `Amount cannot exceed balance due (₦${maxAmount.toLocaleString('en-NG', {minimumFractionDigits: 2})})`,
                 duration: 3000,
                 gravity: "top",
                 position: "right",
@@ -199,10 +326,10 @@
             }).showToast();
             return;
         }
-        
+
         submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Processing...';
         submitBtn.disabled = true;
-        
+
         try {
             const response = await fetch('/portal/complete-payment/<%= partPayment._id %>', {
                 method: 'POST',
@@ -210,12 +337,12 @@
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
-                    remaining_amount: parseFloat(remainingAmount)
+                    remaining_amount: remainingAmount
                 })
             });
-            
+
             const data = await response.json();
-            
+
             if (data.message) {
                 Toastify({
                     text: data.message,
@@ -224,11 +351,25 @@
                     position: "right",
                     style: { background: response.ok ? "green" : "red" }
                 }).showToast();
-                
+
                 if (response.ok) {
-                    setTimeout(() => {
-                        window.location.href = '/portal/part-payments';
-                    }, 2000);
+                    // Reload payment history
+                    await loadPaymentHistory();
+
+                    // Clear the input
+                    document.getElementById('remaining_amount').value = '';
+
+                    // If payment is completed, redirect after delay
+                    if (data.data && data.data.paymentCompleted) {
+                        setTimeout(() => {
+                            window.location.href = '/portal/part-payments';
+                        }, 2000);
+                    } else {
+                        // Reload page to update balance
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 2000);
+                    }
                 }
             }
         } catch (error) {
@@ -240,7 +381,7 @@
                 style: { background: "red" }
             }).showToast();
         } finally {
-            submitBtn.innerHTML = 'Complete Payment';
+            submitBtn.innerHTML = '<i class="fas fa-check-circle"></i> Submit Payment';
             submitBtn.disabled = false;
         }
     });

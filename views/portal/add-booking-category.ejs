@@ -85,6 +85,29 @@
     }
 }
 
+/* Pricing Info Card Animation */
+@keyframes fadeInDown {
+    from {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Responsive pricing card */
+@media (max-width: 768px) {
+    #pricingInfoCard > div {
+        flex-direction: column !important;
+    }
+    #pricingInfoCard > div > div {
+        width: 100% !important;
+        min-width: 100% !important;
+    }
+}
+
 /* Modal styles */
 .modal {
     display: none; /* Initially hidden */
@@ -268,6 +291,43 @@ button:hover {
                     <label class="form-label">Check Out</label>
                     <input id="checkOut" name="end" class="form-control bg-white" type="date">
                 </div>
+
+                <!-- Pricing Information Card -->
+                <div class="col-12 mb-3">
+                    <div id="pricingInfoCard" style="display: none; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; padding: 20px; color: white; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px;">
+                            <div style="flex: 1; min-width: 200px;">
+                                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                                    <i class="fas fa-tag" style="font-size: 24px; color: #FFA500;"></i>
+                                    <div>
+                                        <div style="font-size: 12px; opacity: 0.9; text-transform: uppercase; letter-spacing: 1px;">Special Pricing Active</div>
+                                        <div id="pricingConfigName" style="font-size: 18px; font-weight: 600; margin-top: 2px;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="flex: 1; min-width: 200px;">
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <i class="fas fa-calendar-alt" style="font-size: 24px; color: #FFA500;"></i>
+                                    <div>
+                                        <div style="font-size: 12px; opacity: 0.9; text-transform: uppercase; letter-spacing: 1px;">Valid Duration</div>
+                                        <div id="pricingDuration" style="font-size: 16px; font-weight: 600; margin-top: 2px;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="flex: 1; min-width: 200px;">
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <i class="fas fa-money-bill-wave" style="font-size: 24px; color: #FFA500;"></i>
+                                    <div>
+                                        <div style="font-size: 12px; opacity: 0.9; text-transform: uppercase; letter-spacing: 1px;">Special Price</div>
+                                        <div id="pricingAmount" style="font-size: 20px; font-weight: 700; margin-top: 2px;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="pricingDescription" style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.2); font-size: 14px; opacity: 0.95; line-height: 1.5;"></div>
+                    </div>
+                </div>
+
                 <div class="col-md-6 mb-3">
                     <label class="form-label">Full Name</label>
                     <input name="guest_name" class="form-control bg-white" type="text" placeholder="Full Name">
@@ -295,7 +355,7 @@ button:hover {
 
 				<div class="col-md-6 mb-3">
 					<label class="form-label">Discount Per Night (₦) <span class="text-muted">(Optional)</span></label>
-					<input name="discount_per_night" id="discount_per_night" class="form-control bg-white" type="number" step="0.01" min="0" placeholder="Enter discount per night" value="0">
+					<input name="discount_per_night" id="discount_per_night" class="form-control bg-white" type="text" placeholder="Enter discount per night" value="0">
 					<small class="form-text text-muted">Discount will be applied to each night of the stay</small>
 				</div>
 
@@ -310,7 +370,7 @@ button:hover {
 
 				<div class="col-md-6 mb-3" id="partPaymentAmountDiv" style="display: none;">
 					<label class="form-label">Amount to Pay Now <span class="text-danger">*</span></label>
-					<input name="amount_paid" id="amount_paid" class="form-control bg-white" type="number" step="0.01" placeholder="Enter amount">
+					<input name="amount_paid" id="amount_paid" class="form-control bg-white" type="text" placeholder="Enter amount">
 					<small class="form-text text-muted" id="minimumPaymentText"></small>
 				</div>
 
@@ -378,8 +438,11 @@ button:hover {
     modal.style.display = "none"; // Hide modal on page load
 
     const url = new URL(window.location.href);
-    const price = url.searchParams.get('price');
-    document.querySelector('#price').innerText = `#${price}`;
+    let price = parseFloat(url.searchParams.get('price')); // Base price from URL
+    const categoryId = url.searchParams.get('id');
+
+    // Display initial price
+    document.querySelector('#price').innerText = `₦${price.toLocaleString('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
     // Helper to format date as 'YYYY-MM-DD'
     const formatDate = (date) => {
@@ -398,8 +461,76 @@ button:hover {
         document.getElementById('checkIn').value = formatDate(today);
         document.getElementById('checkOut').value = formatDate(tomorrow);
     };
-    
+
     setDefaultDates(); // Initialize default dates
+
+    // Fetch special pricing for selected dates
+    async function fetchSpecialPricing(checkInDate) {
+        try {
+            const response = await fetch(`/portal/api/pricing/category/${categoryId}?date=${checkInDate}`);
+            if (response.ok) {
+                const data = await response.json();
+                if (data.status && data.data.hasSpecialPrice) {
+                    price = parseFloat(data.data.price);
+                    const config = data.data.pricingConfig;
+                    const startDate = new Date(config.start_date).toLocaleDateString('en-NG', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric'
+                    });
+                    const endDate = new Date(config.end_date).toLocaleDateString('en-NG', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric'
+                    });
+
+                    document.querySelector('#price').innerText = `₦${price.toLocaleString('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2})} (Special Price)`;
+
+                    console.log('✅ Special pricing applied:', {
+                        price,
+                        duration: `${startDate} - ${endDate}`,
+                        configName: config.config_name
+                    });
+
+                    // Show pricing info card
+                    const pricingCard = document.getElementById('pricingInfoCard');
+                    const pricingConfigName = document.getElementById('pricingConfigName');
+                    const pricingDuration = document.getElementById('pricingDuration');
+                    const pricingAmount = document.getElementById('pricingAmount');
+                    const pricingDescription = document.getElementById('pricingDescription');
+
+                    pricingCard.style.display = 'block';
+                    pricingConfigName.textContent = config.config_name || 'Special Pricing';
+                    pricingDuration.textContent = `${startDate} - ${endDate}`;
+                    pricingAmount.textContent = `₦${price.toLocaleString('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2})} / night`;
+
+                    if (config.description) {
+                        pricingDescription.textContent = config.description;
+                        pricingDescription.style.display = 'block';
+                    } else {
+                        pricingDescription.style.display = 'none';
+                    }
+
+                    // Add animation
+                    pricingCard.style.animation = 'fadeInDown 0.5s ease-out';
+                } else {
+                    price = parseFloat(url.searchParams.get('price'));
+                    document.querySelector('#price').innerText = `₦${price.toLocaleString('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+                    console.log('✅ Using regular pricing:', price);
+
+                    // Hide pricing info card
+                    const pricingCard = document.getElementById('pricingInfoCard');
+                    pricingCard.style.display = 'none';
+                }
+                // Update minimum payment if part payment is checked
+                if (isPartPaymentCheckbox.checked) {
+                    updateMinimumPayment();
+                }
+            }
+        } catch (error) {
+            console.error('❌ Error fetching special pricing:', error);
+        }
+    }
 
     // Handle part payment checkbox
     const isPartPaymentCheckbox = document.getElementById('isPartPayment');
@@ -412,14 +543,27 @@ button:hover {
     function calculateTotalAmount() {
         const checkIn = new Date(document.getElementById('checkIn').value);
         const checkOut = new Date(document.getElementById('checkOut').value);
-        const pricePerNight = parseFloat(price);
-        const discountPerNight = parseFloat(document.getElementById('discount_per_night').value) || 0;
+        const pricePerNight = parseFloat(price); // Use current price (may be special price)
+        const discountPerNightInput = document.getElementById('discount_per_night').value || '0';
+        // Remove commas from discount value before parsing
+        const discountPerNight = parseFloat(discountPerNightInput.replace(/,/g, '')) || 0;
 
         if (checkIn && checkOut && checkOut > checkIn) {
             const nights = Math.ceil((checkOut - checkIn) / (1000 * 60 * 60 * 24));
             const totalBeforeDiscount = nights * pricePerNight;
             const totalDiscount = nights * discountPerNight;
-            return totalBeforeDiscount - totalDiscount;
+            const total = totalBeforeDiscount - totalDiscount;
+
+            console.log('💰 Calculate Total:', {
+                pricePerNight,
+                discountPerNight,
+                nights,
+                totalBeforeDiscount,
+                totalDiscount,
+                total
+            });
+
+            return total;
         }
         return 0;
     }
@@ -452,7 +596,10 @@ button:hover {
     });
 
     // Update minimum payment when dates change
-    document.getElementById('checkIn').addEventListener('change', function() {
+    document.getElementById('checkIn').addEventListener('change', async function() {
+        // Fetch special pricing for new check-in date
+        await fetchSpecialPricing(this.value);
+
         if (isPartPaymentCheckbox.checked) {
             updateMinimumPayment();
         }
@@ -464,12 +611,65 @@ button:hover {
         }
     });
 
-    // Update minimum payment when discount changes
-    document.getElementById('discount_per_night').addEventListener('input', function() {
+    // Format currency input as user types (improved version)
+    function formatCurrencyAsType(e) {
+        const input = e.target;
+
+        // Get the current value and cursor position
+        let cursorPosition = input.selectionStart;
+        let value = input.value;
+
+        // Count commas before cursor
+        const commasBeforeCursor = (value.substring(0, cursorPosition).match(/,/g) || []).length;
+
+        // Remove all non-numeric characters
+        const numericValue = value.replace(/[^0-9]/g, '');
+
+        // If empty, just return
+        if (numericValue === '') {
+            input.value = '';
+            return;
+        }
+
+        // Format with thousand separators
+        const formattedValue = parseInt(numericValue, 10).toLocaleString('en-NG');
+
+        // Set the formatted value
+        input.value = formattedValue;
+
+        // Calculate new cursor position
+        const commasAfterCursor = (formattedValue.substring(0, cursorPosition).match(/,/g) || []).length;
+        const commasDiff = commasAfterCursor - commasBeforeCursor;
+        const newCursorPosition = cursorPosition + commasDiff;
+
+        // Restore cursor position
+        input.setSelectionRange(newCursorPosition, newCursorPosition);
+    }
+
+    // Add currency formatting to discount input as user types
+    const discountInput = document.getElementById('discount_per_night');
+    discountInput.addEventListener('input', function(e) {
+        formatCurrencyAsType(e);
+
+        // Update minimum payment if part payment is checked
         if (isPartPaymentCheckbox.checked) {
             updateMinimumPayment();
         }
     });
+
+    // Add currency formatting to amount paid input as user types
+    const amountPaidInputField = document.getElementById('amount_paid');
+    amountPaidInputField.addEventListener('input', function(e) {
+        formatCurrencyAsType(e);
+    });
+
+    // Remove formatting before form submission to get raw number
+    function getNumericValue(formattedValue) {
+        return parseFloat(formattedValue.replace(/,/g, '')) || 0;
+    }
+
+    // Fetch special pricing on page load
+    fetchSpecialPricing(document.getElementById('checkIn').value);
 
     // Disable part payment for non-cash modes
     paymentModeSelect.addEventListener('change', function() {
@@ -530,20 +730,36 @@ button:hover {
 
         // Validate part payment if checked
         const isPartPayment = isPartPaymentCheckbox.checked;
-        const amountPaid = parseFloat(amountPaidInput.value) || 0;
+        const amountPaid = getNumericValue(amountPaidInput.value);
 
         if (isPartPayment) {
             const totalAmount = calculateTotalAmount();
             const minimumPayment = totalAmount * 0.5;
+            const checkIn = new Date(document.getElementById('checkIn').value);
+            const checkOut = new Date(document.getElementById('checkOut').value);
+            const nights = Math.ceil((checkOut - checkIn) / (1000 * 60 * 60 * 24));
+            const discountPerNight = getNumericValue(document.getElementById('discount_per_night').value);
+
+            console.log('💰 Part Payment Validation:', {
+                pricePerNight: price,
+                nights,
+                discountPerNight,
+                totalBeforeDiscount: price * nights,
+                totalDiscount: discountPerNight * nights,
+                totalAmount,
+                minimumPayment,
+                amountPaid,
+                isValid: amountPaid >= minimumPayment && amountPaid <= totalAmount
+            });
 
             if (amountPaid < minimumPayment) {
-                showToast(`Part payment must be at least ₦${minimumPayment.toLocaleString()} (50% of total)`, "red");
+                showToast(`Part payment must be at least ₦${minimumPayment.toLocaleString('en-NG', {minimumFractionDigits: 2})} (50% of total: ₦${totalAmount.toLocaleString('en-NG', {minimumFractionDigits: 2})})`, "red");
                 resetLoader(loader, submitButton);
                 return;
             }
 
             if (amountPaid > totalAmount) {
-                showToast("Payment amount cannot exceed total amount", "red");
+                showToast(`Payment amount (₦${amountPaid.toLocaleString('en-NG', {minimumFractionDigits: 2})}) cannot exceed total amount (₦${totalAmount.toLocaleString('en-NG', {minimumFractionDigits: 2})})`, "red");
                 resetLoader(loader, submitButton);
                 return;
             }
@@ -552,7 +768,7 @@ button:hover {
         // Prepare payload for backend
         const id = url.searchParams.get('id');
         const cateName = url.searchParams.get('cat_id');
-        const discountPerNight = parseFloat(document.getElementById('discount_per_night').value) || 0;
+        const discountPerNight = getNumericValue(document.getElementById('discount_per_night').value);
 
         const payload = {
             start: checkInDate,
